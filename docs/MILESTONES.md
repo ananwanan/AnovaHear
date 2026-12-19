@@ -2,11 +2,11 @@
 
 [Project plan](PROJECT_PLAN.md) · [Architecture](ARCHITECTURE.md) · [Validation](VALIDATION.md) · [Agent workflows](../SKILLS.md)
 
-This register owns milestone status. The first implementation task is [M0](M0.md). All work below is planned. Dates depend on evidence from the preceding stage.
+This register owns milestone status. Dates depend on evidence from the preceding stage.
 
 | Stage | Scope | Status |
 | --- | --- | --- |
-| [M0](#m0-portable-audio-foundation) | Portable audio foundation | Planned |
+| [M0](#m0-portable-audio-foundation) | Portable audio foundation | Complete |
 | [M1](#m1-offline-audio-lab) | Offline audio lab | Planned |
 | [M2](#m2-windows-streaming) | Windows streaming | Planned |
 | [M3](#m3-filter-bank-and-compression) | Filter bank and compression | Planned |
@@ -27,6 +27,8 @@ Use **Planned**, **In progress**, **Blocked** or **Complete**. When changing sta
 Build the [first Rust and C++17 integration](M0.md). Keep the DSP core independent of the OS and demonstrate it with deterministic synthetic buffers.
 
 **Exit when** the host tests pass on Windows and Linux, the C++ consumer calls the Rust implementation, the ARM core compiles, and clean-checkout instructions reproduce those checks.
+
+**2026-12-19.** The [six acceptance cases](M0-REPORT.md#acceptance-evidence) passed at `cc139fc`. Fresh Windows x64 MSVC and Linux x86-64 clones each ran 14 Rust tests and a C++17 consumer linked to Rust. The [three CI jobs](https://github.com/ananwanan/AnovaHear/actions/runs/50494984930) passed, including the independent Cortex-M library compile check. Board execution remains unverified.
 
 ## M1 Offline audio lab
 
