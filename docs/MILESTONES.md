@@ -1,0 +1,101 @@
+# Milestones
+
+[Project plan](PROJECT_PLAN.md) · [Architecture](ARCHITECTURE.md) · [Validation](VALIDATION.md) · [Agent workflows](../SKILLS.md)
+
+This register owns milestone status. The first implementation task is [M0](M0.md). All work below is planned. Dates depend on evidence from the preceding stage.
+
+| Stage | Scope | Status |
+| --- | --- | --- |
+| [M0](#m0-portable-audio-foundation) | Portable audio foundation | Planned |
+| [M1](#m1-offline-audio-lab) | Offline audio lab | Planned |
+| [M2](#m2-windows-streaming) | Windows streaming | Planned |
+| [M3](#m3-filter-bank-and-compression) | Filter bank and compression | Planned |
+| [M4](#m4-frequency-lowering) | Frequency lowering | Planned |
+| [M5](#m5-speech-enhancement) | Speech enhancement | Planned |
+| [M6](#m6-output-protection) | Output protection | Planned |
+| [M7](#m7-mobile-experiments) | Mobile experiments | Planned |
+| [M8](#m8-embedded-port) | Embedded port | Planned |
+| [M9](#m9-microphones-and-power) | Microphones and power | Planned |
+| [M10](#m10-portable-prototype) | Portable prototype | Planned |
+| [M11](#m11-custom-hardware) | Custom hardware | Planned |
+| [M12](#m12-evaluation-and-reliability) | Evaluation and reliability | Planned |
+
+Use **Planned**, **In progress**, **Blocked** or **Complete**. When changing status, add dated evidence under the relevant heading. Link the commit, test run or sanitized report. For a blocker, state the missing evidence and the smallest action that would resolve it. A rejected experiment can complete a research question if the comparison is reproducible and the fallback decision is recorded.
+
+## M0 Portable audio foundation
+
+Build the [first Rust and C++17 integration](M0.md). Keep the DSP core independent of the OS and demonstrate it with deterministic synthetic buffers.
+
+**Exit when** the host tests pass on Windows and Linux, the C++ consumer calls the Rust implementation, the ARM core compiles, and clean-checkout instructions reproduce those checks.
+
+## M1 Offline audio lab
+
+Add WAV input and output, a command-line experiment runner, waveform and spectrum inspection, and a manifest recording format, parameters and input provenance. Start with a documented PCM subset.
+
+**Exit when** supported fixtures round-trip through bypass with the expected sample values and frame counts, including the final partial block. Reject malformed, truncated and unsupported files cleanly. Reproduce a known tone peak with a declared window and tolerance.
+
+## M2 Windows streaming
+
+Connect capture and render through WASAPI on an isolated bench. Record callback timing, buffer sizes, discontinuities and measured loopback delay. Exercise microphone placement using a repeatable source.
+
+**Exit when** a wired baseline has a timing trace, a 30-minute run with no unexplained dropped blocks, and a demonstrated mute and recovery sequence after disconnect. Document any gap to the [latency targets](VALIDATION.md#engineering-targets).
+
+## M3 Filter bank and compression
+
+Add a configurable filter bank, per-channel WDRC and a unity reference. Keep configurations synthetic. Freeze numerical tolerances before evaluating a candidate.
+
+**Exit when** sweeps and impulses verify reconstruction, channel isolation and group delay. Level steps verify the steady-state curve, attack, release and overshoot. Publish deviations from the reference.
+
+## M4 Frequency lowering
+
+Compare disabled and enabled nonlinear frequency compression using identical inputs. Examine what happens to nearby high-frequency cues, lower bands and block boundaries.
+
+**Exit when** synthetic sweeps and permitted Mandarin material show where energy moves, what changes below the transition and which cases regress. Document a keep, revise or disable decision. Leave listener benefit unclaimed.
+
+## M5 Speech enhancement
+
+Compare a deterministic noise-reduction baseline against optional model-based processing. Include a close microphone condition and a competing voice. Run a model only if there is a concrete question it can answer.
+
+**Exit when** the report separates microphone placement from algorithm effects, lists latency and resource costs, and demonstrates the fallback with any model unavailable. Record quality regressions and licensing for every retained model.
+
+## M6 Output protection
+
+Integrate digital fault handling, output limits, hard mute, watchdog recovery and an independent hardware protection strategy on a reference bench route. Review the [fault matrix](VALIDATION.md#fault-matrix).
+
+**Exit when** all listed faults have recorded results on the applicable reference path, including bypass. Document calibrated output measurements, equipment and unresolved hazards. Carry forward every route-specific check when hardware changes. This milestone grants no clearance for listening tests.
+
+## M7 Mobile experiments
+
+Evaluate Android and iOS adapters separately. Compare a wired path with available wireless routes. Explore recent captions and remote controls without making them dependencies of the core.
+
+**Exit when** both platforms have reproducible evidence for the selected devices, including permission denial, interruptions, route changes, timing and power. Mark each route as bench audio, companion only or unsupported, with reasons. Keep untested routes explicitly open.
+
+## M8 Embedded port
+
+Select a development board from measured compute and memory needs. Bring up the codec and DMA, port the same core, and keep output disconnected from listeners.
+
+**Exit when** physical board output agrees with host fixtures within declared tolerances. Report flash, RAM, stack, worst observed block time, overruns and measured wired delay. Repeat the applicable M6 tests on the board.
+
+## M9 Microphones and power
+
+Evaluate one microphone, two microphones and a close remote microphone at fixed source levels. Profile the complete system under representative workloads and compare the cost of optional kernels.
+
+**Exit when** recorded tests isolate placement, directionality and processing, and show battery-side current, peak load, thermal behavior and deadline margin. Select the simplest configuration that meets the documented criteria.
+
+## M10 Portable prototype
+
+Integrate battery operation, USB-C charging, tactile controls, independent mute and wired output. Verify standalone behavior with the phone off.
+
+**Exit when** a full discharge run records usable runtime, mode and load against the 8–12 hour goal. Test startup, low battery, charging transitions and loss of control connectivity. Resolve or document a design revision for each missed target.
+
+## M11 Custom hardware
+
+Reduce board size after identifying the power and acoustic constraints. Document the PCB revision, parts, enclosure, microphone locations, connectors and repeatable test points.
+
+**Exit when** the assembled revision has a bring-up record, a reproducible bill of materials and a comparison with the development board for noise, timing, power, heat and protection. Repeat calibration for the final transducer path.
+
+## M12 Evaluation and reliability
+
+Review the final device and evidence with qualified specialists. Complete reliability and recovery testing. Evaluate speech recognition, comfort and listening effort only under an appropriate supervised protocol.
+
+**Exit when** the reviewed configuration has documented long-run results, fault retests, a permitted evaluation report, limitations and a decision on further development. If professional evaluation is unavailable, keep that part blocked. Publication or distribution requires a separate decision.

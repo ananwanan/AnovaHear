@@ -1,0 +1,69 @@
+# Audio architecture
+
+[Project plan](PROJECT_PLAN.md) · [M0 contract](M0.md) · [Measurement protocol](VALIDATION.md)
+
+This is the target design. M0 exercises the boundary with synthetic data. Every later platform supplies its own I/O and runs the same test vectors.
+
+## Signal and control paths
+
+```mermaid
+flowchart TD
+    A["File or capture adapter"] --> B["Format and channel checks"]
+    B --> C["Input selection"]
+    C --> D["Reference or candidate DSP"]
+    D --> E["Output protection"]
+    E --> F["File or bench load"]
+    B --> G["Bounded copy"]
+    G --> H["Meters or local captions"]
+    I["Controls"] --> J["Validate settings"]
+    J --> D
+    I -->|Mute| E
+```
+
+The reference path preserves the input for comparison. All physical output routes, including algorithm bypass, share the final protection stage. Before M6, live experiments use isolated instruments with no listener connected. Mute takes priority over every mode. A stalled display, recorder or caption worker may lose updates but must never stall audio.
+
+## Ownership
+
+| Layer | Responsibilities | Isolation |
+| --- | --- | --- |
+| Rust DSP | Own filter history, block processing, configuration checks and deterministic reference behavior. Keep the core compatible with `no_std`. | No OS, heap, file, radio or GPU dependency in the core. |
+| C ABI | Define sample representation, units, lengths, ownership, version and explicit status codes. | Keep Rust layouts and C++ objects private. No unwinding across the boundary. |
+| C++17 adapters | Bridge native audio, vendor DSP libraries, codec drivers and DMA. Supply caller-owned buffers. | Keep device APIs outside the algorithms. Compare optimized kernels against the Rust reference. |
+| Host application | Load fixtures, configure experiments, record metrics and display results. | UI and persistence run off the audio thread. |
+| Optional workers | Handle captions, diagnostics and nonessential inference. | Bound queues and drop stale work. Keep private audio local and ephemeral by default. |
+
+## Processing contract
+
+- Count time in **frames**. A frame contains one sample per channel. The first format is 48 kHz, mono or stereo, interleaved normalized `f32`. Start with 48 and 96 frames per call. At 48 kHz these span 1 and 2 ms.
+- Provide separate input and output slices with explicit lengths. Validate channel counts and check for arithmetic overflow before indexing. Keep state per stream and per channel unless a stage explicitly links channels.
+- Prepare state and coefficients outside processing. Publish an immutable configuration at a block boundary. Smooth audible changes and reclaim old state away from the callback.
+- Keep the callback bounded. Avoid allocation, locks, waits, file or network I/O, logging, model loading and unbounded retries. Count faults with bounded counters that a slower thread can read.
+- Reject unsupported formats, invalid parameters and non-finite samples. Clear the valid output region on processing failure. When the buffer itself cannot be trusted, the adapter must suppress output through a separate mute path.
+- Reset all history after discontinuity, rate or route changes. Start muted, validate the new route, then resume deliberately. Never replay stale audio after an underrun.
+
+## Experiments
+
+1. Capture a baseline with a single microphone. Compare microphone placement before adding digital processing.
+2. Add a filter bank and multiband wide dynamic range compression (WDRC). Check reconstruction at unity and measure the transient response.
+3. Make nonlinear frequency compression independently switchable. Track spectral collisions, low-band changes and the delay introduced by analysis windows.
+4. Compare deterministic noise suppression with optional learned enhancement. Hold capture conditions and the output reference level constant. Expose model cost, missing frames and fallback behavior.
+5. Measure the best candidates alone and in combination. Keep optional stages off until their incremental value is demonstrated.
+
+Measure any model used in the live signal path against the block deadline and provide a deterministic fallback. Captioning never participates in that deadline.
+
+## Platform candidates
+
+| Platform | First integration to evaluate |
+| --- | --- |
+| Windows | WASAPI capture and render with a wired interface. Use a CLI for reproducibility before exploring a GPUI front end. |
+| Android | Oboe or AAudio with route-specific timing and interruption tests. |
+| iOS | Audio Unit with explicit audio session, rate and route handling. |
+| Embedded | I2S or SAI with bounded DMA buffers and an external codec. Check cache coherency and clock drift. Evaluate [CMSIS-DSP](https://arm-software.github.io/CMSIS_6/latest/DSP/index.html) kernels where profiling warrants them. |
+
+Start with one clock domain. If two devices use independent clocks, measure drift, account for any resampling delay and test long runs for buffer overrun or starvation. Bluetooth control and Bluetooth audio are independent decisions.
+
+## Timing and memory
+
+At 48 kHz a 48-frame callback must finish every millisecond. Its execution time is only one part of the delay. Include capture buffering, converters, framing, filter delay, look-ahead, queues, transport and playback in the end-to-end measurement. A fast benchmark on a desktop cannot certify an MCU deadline.
+
+For each target, track static state, stack high-water mark, DMA buffers, model workspace, flash and remaining headroom. Compare resources for the reference path and each optional stage. Use the [validation record](VALIDATION.md#evidence-record) to report measured values and unknowns.
