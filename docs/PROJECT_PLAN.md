@@ -26,7 +26,8 @@ The microphone comparison addresses one speaker at a time. Following several sim
 | M0–M2 | Windows lab, reproducible files and a measured loopback path | Can a second developer reproduce the baseline, including timing and channel order? |
 | M3–M6 | Switchable processing stages and a tested output protection path | Which changes preserve useful cues and fit the timing budget? Remove or leave off any stage with unresolved regressions. |
 | M7 | Android and iOS experiments | Which routes are reliable enough for audio? A phone can still handle controls and captions when its audio path is too slow. |
-| M8–M9 | Embedded board, microphone comparison and measured power profile | Can the same core meet deadlines without a desktop, GPU or network? |
+| [M7.5](M7.5.md) | Standalone Raspberry Pi prototype with wired audio | Can the same DSP run locally on ARM Linux? How much delay do the audio interface and buffering add? |
+| M8–M9 | Microcontroller port, microphone comparison and measured power profile | Which processing stages fit the target board's timing, memory and power budgets? |
 | M10–M12 | Battery-powered prototype, smaller PCB and documented evaluation | Decide whether to revise, stop or pursue a separately reviewed product. |
 
 ## First portable design
@@ -41,7 +42,8 @@ The [initial runtime goal](VALIDATION.md#engineering-targets) is 8–12 hours in
 
 - **Core languages.** Use Rust for the portable stateful DSP and C++17 for native integration. Keep one reference implementation per algorithm.
 - **Platform order.** Start with Windows and use Linux for reproducible host checks. Evaluate Android and iOS before committing to a mobile audio route.
-- **Hardware.** Evaluate an STM32H7-class audio board first, using the [STM32H747I-DISCO](https://www.st.com/resource/en/data_brief/stm32h747i-disco.pdf) as a reference design. Use a larger ARM Linux prototype if a useful algorithm exceeds the MCU budget. Consider a wireless audio SoC only after measuring radio and codec delay. No board purchase is needed for M0.
+- **Standalone prototype.** After the mobile experiments, use a Raspberry Pi to test the wired path with the Linux build and a USB audio interface. This lets us measure a complete route before writing microcontroller drivers. Linux scheduling and USB buffering can affect the result.
+- **Microcontroller.** At [M8](MILESTONES.md#m8-embedded-port), evaluate an STM32H7-class board against the measured workload. The [STM32H747I-DISCO](https://www.st.com/resource/en/data_brief/stm32h747i-disco.pdf) remains a reference design. Keep the Pi as a comparison platform if a useful stage exceeds the MCU budget. Consider wireless audio only after measuring radio and codec delay. No board purchase is needed for M0.
 - **Models.** Start with deterministic DSP. A learned model must demonstrate an incremental benefit over the simpler baseline and fit the deployment budget. Record training data rights, model licensing and fallback behavior.
 - **Independence.** Keep the firmware portable across bare metal and an RTOS. AnovaRT is a possible future integration. Early work has no dependency on it.
 

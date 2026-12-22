@@ -14,6 +14,7 @@ This register owns milestone status. The first implementation task is [M0](M0.md
 | [M5](#m5-speech-enhancement) | Speech enhancement | Planned |
 | [M6](#m6-output-protection) | Output protection | Planned |
 | [M7](#m7-mobile-experiments) | Mobile experiments | Planned |
+| [M7.5](#m75-standalone-raspberry-pi-prototype) | Standalone Raspberry Pi prototype | Planned |
 | [M8](#m8-embedded-port) | Embedded port | Planned |
 | [M9](#m9-microphones-and-power) | Microphones and power | Planned |
 | [M10](#m10-portable-prototype) | Portable prototype | Planned |
@@ -70,9 +71,15 @@ Evaluate Android and iOS adapters separately. Compare a wired path with availabl
 
 **Exit when** both platforms have reproducible evidence for the selected devices, including permission denial, interruptions, route changes, timing and power. Mark each route as bench audio, companion only or unsupported, with reasons. Keep untested routes explicitly open.
 
+## M7.5 Standalone Raspberry Pi prototype
+
+Run the shared Rust core on a [Raspberry Pi with wired audio](M7.5.md). Use a C++17 ALSA adapter for simultaneous capture and playback. Demonstrate local operation with the phone, PC and network disconnected. Keep the output on an isolated test load.
+
+**Exit when** a physical Pi reproduces the host fixtures, the wired route meets the [stability target](VALIDATION.md#engineering-targets) and the applicable M6 fault checks pass in both bypass and processed modes. Publish the [Pi measurements](VALIDATION.md#raspberry-pi-bench-tests), any gap to the delay target and the workload to retest at M8.
+
 ## M8 Embedded port
 
-Select a development board from measured compute and memory needs. Bring up the codec and DMA, port the same core, and keep output disconnected from listeners.
+Select a microcontroller board from the measured compute and memory needs. Bring up the codec and DMA, port the same core, and keep output disconnected from listeners. Reuse the M7.5 fixtures and settings to measure timing and memory again on the selected MCU.
 
 **Exit when** physical board output agrees with host fixtures within declared tolerances. Report flash, RAM, stack, worst observed block time, overruns and measured wired delay. Repeat the applicable M6 tests on the board.
 

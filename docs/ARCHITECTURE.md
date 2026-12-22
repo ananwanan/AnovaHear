@@ -58,9 +58,18 @@ Measure any model used in the live signal path against the block deadline and pr
 | Windows | WASAPI capture and render with a wired interface. Use a CLI for reproducibility before exploring a GPUI front end. |
 | Android | Oboe or AAudio with route-specific timing and interruption tests. |
 | iOS | Audio Unit with explicit audio session, rate and route handling. |
-| Embedded | I2S or SAI with bounded DMA buffers and an external codec. Check cache coherency and clock drift. Evaluate [CMSIS-DSP](https://arm-software.github.io/CMSIS_6/latest/DSP/index.html) kernels where profiling warrants them. |
+| [Raspberry Pi (M7.5)](M7.5.md) | C++17 adapter for ALSA capture and playback through one full-duplex USB interface. Rebuild the host C ABI for ARM Linux. |
+| Microcontroller (M8) | I2S or SAI with bounded DMA buffers and an external codec. Check cache coherency and clock drift. Evaluate [CMSIS-DSP](https://arm-software.github.io/CMSIS_6/latest/DSP/index.html) kernels where profiling warrants them. |
 
 Start with one clock domain. If two devices use independent clocks, measure drift, account for any resampling delay and test long runs for buffer overrun or starvation. Bluetooth control and Bluetooth audio are independent decisions.
+
+## Linux audio adapter
+
+Keep [ALSA PCM](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm.html) device selection, format conversion, I/O waits and recovery outside the Rust processor. Negotiate both directions before unmuting. Record the actual sample rates, channel layouts, period sizes and buffer sizes. Reject unsupported routes while muted.
+
+Use preallocated buffers when a device period differs from a [DSP block](#processing-contract). For example, a 128-frame read can supply one 96-frame call and leave 32 frames for the next call. Preserve order across short reads and writes. Include the extra buffering in delay measurements.
+
+On a capture overrun, playback underrun or disconnect, mute first. Discard pending audio in both directions, reset the processor and revalidate the selected device before an explicit restart. If recovery fails, stay muted. Never switch silently to a different output.
 
 ## Timing and memory
 

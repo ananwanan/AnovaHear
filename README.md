@@ -8,6 +8,7 @@ AnovaHear is an open research project for making everyday conversation easier to
 
 - **Windows audio lab.** Replay the same recording through different signal paths, inspect the differences and measure delay.
 - **Mobile companion.** Try nearby speech capture, optional captions and device controls on Android and iOS.
+- **[Standalone Raspberry Pi prototype](docs/M7.5.md).** Measure wired audio delay and test fault recovery on ARM Linux without a phone or PC.
 - **Pocket processor.** Run the essential audio path locally on an embedded device with wired output. Keep the phone optional for everyday operation.
 
 The planned core combines portable Rust DSP with C++17 audio and hardware adapters. One early experiment will compare a microphone near the speaker with one near the listener. Later experiments will measure the additional value of frequency lowering and noise reduction.

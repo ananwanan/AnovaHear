@@ -25,6 +25,19 @@ These figures are design targets. Meeting them does not establish comfort, safe 
 5. Measure delay with a known reference signal and simultaneous capture of the input reference and output. Record calibration and the number of repeated trials. Report ambiguous correlation peaks, drift and discontinuities. A callback timer alone cannot measure end-to-end delay.
 6. Compare the same fixtures after reset, across legal block partitions and against each optimized implementation. Use bit equality for bypass. For floating-point algorithms, justify tolerances by metric and platform.
 
+## Raspberry Pi bench tests
+
+Use the [M7.5 setup](M7.5.md#bench-setup) and the [engineering targets](#engineering-targets). Record the Pi model, OS and kernel, audio interface, mixer settings, negotiated formats, period and buffer sizes, and power source. Keep the output on an instrumented load throughout.
+
+| Test | Evidence to collect |
+| --- | --- |
+| Digital comparison | Compare identical fixtures at the DSP boundary on the host and Pi. Check bit equality in bypass and declared tolerances for each enabled stage. Measure the physical path separately. |
+| Wired delay | Disable hardware direct monitoring. Record the generated reference and protected output simultaneously, first in bypass and then with the selected processing. Report the endpoints, repetitions and delays for each mode separately from DSP execution time. |
+| Sustained operation | Run locally with no phone, PC or network dependency. Record block times, CPU and memory use, missed deadlines, dropped blocks, capture overruns and playback underruns. Separate deliberate fault tests from the stability run. |
+| Protection and recovery | Repeat the applicable [M6 checks](#fault-matrix) in both modes. Unplug and reconnect the USB interface, force starvation and restart the process. Verify mute, absence of stale audio and deliberate recovery on the intended route. |
+
+Keep native Pi measurements separate from host tests, cross-compilation and MCU results. A missing board or measurement setup leaves the corresponding physical checks unverified.
+
 ## Fault matrix
 
 Exercise applicable cases on an isolated bench before connecting any listener. Revisit them after changes to the codec, route, transducer, firmware or output policy.
