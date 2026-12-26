@@ -21,6 +21,7 @@ See the [full reproduction steps](docs/M0.md#clean-checkout) for prerequisites, 
 
 - **Windows audio lab.** Replay the same recording through different signal paths, inspect the differences and measure delay.
 - **Mobile companion.** Try nearby speech capture, optional captions and device controls on Android and iOS.
+- **[Standalone Raspberry Pi prototype](docs/M7.5.md).** Measure wired audio delay and test fault recovery on ARM Linux without a phone or PC.
 - **Pocket processor.** Run the essential audio path locally on an embedded device with wired output. Keep the phone optional for everyday operation.
 
 Future audio and hardware adapters will use the same portable Rust core. One early experiment will compare a microphone near the speaker with one near the listener. Later experiments will measure the additional value of frequency lowering and noise reduction.
