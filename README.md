@@ -4,7 +4,7 @@ AnovaHear is an open research project for making everyday conversation easier to
 
 The [offline audio lab](docs/M1.md) runs 48 kHz mono or stereo PCM16 WAV files through the [portable Rust bypass](docs/M0.md). It saves a new WAV, a waveform and spectrum plot, numeric data and an experiment manifest. A separate C++17 executable checks the same core through the [C header](include/anovahear.h). Neither path opens an audio device.
 
-The [Windows streaming CLI](docs/M2.md) connects selected WASAPI endpoints through that same core. Start with the [device-free checks](docs/M2.md#build-and-verify-without-audio). Live output requires an isolated bench with independent mute and no listener. The [milestone register](docs/MILESTONES.md#m2-windows-streaming) tracks the outstanding physical measurements.
+The [Windows streaming CLI](docs/M2.md) connects selected WASAPI endpoints through that same core. Start with the [device-free checks](docs/M2.md#build-and-verify-without-audio). Live output requires an isolated bench with independent mute and no listener. The [M2 report](docs/M2-REPORT.md) separates host results from outstanding physical measurements.
 
 ## Quick start
 

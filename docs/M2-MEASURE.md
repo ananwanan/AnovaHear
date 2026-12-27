@@ -44,7 +44,7 @@ Any full-scale code, invalid input or failed burst invalidates a recording. A no
 
 ## Compare microphone positions
 
-Use an unattended, fixed source on an isolated acoustic test fixture. Label the two microphone locations **listener** and **speaker** by geometry only. Record distances, orientation, room, source level and noise. Feed a split of the source drive to recorder left. Keep recorder right at the protected electrical output. Use one microphone and change only its location, with identical gain, bypass, block size and source. Repeat in reverse order. Reject overload, any clamped samples, route changes or capture gaps. Export both probe recordings with the same rules as above.
+Use a fixed source on an isolated acoustic test fixture without a listener. Label the two microphone locations **listener** and **speaker** by geometry only. Record distances, orientation, room, source level and noise. Feed a split of the source drive to recorder left. Keep recorder right at the protected electrical output. Use one microphone and change only its location, with identical gain, bypass, block size and source. Repeat in reverse order. Reject overload, any clamped samples, route changes or capture gaps. Export both probe recordings with the same rules as above.
 
 ```sh
 cargo run --quiet --locked --release -p anovahear-lab -- placement target/bench-listener.wav target/bench-speaker.wav
