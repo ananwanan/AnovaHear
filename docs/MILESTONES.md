@@ -11,7 +11,7 @@ This register owns milestone status. Dates depend on evidence from the preceding
 | [M2](#m2-windows-streaming) | Windows streaming | Blocked |
 | [M3](#m3-filter-bank-and-compression) | Filter bank and compression | Complete |
 | [M4](#m4-frequency-lowering) | Frequency lowering | Complete |
-| [M5](#m5-speech-enhancement) | Speech enhancement | Planned |
+| [M5](#m5-speech-enhancement) | Speech enhancement | Complete |
 | [M6](#m6-output-protection) | Output protection | Planned |
 | [M7](#m7-mobile-experiments) | Mobile experiments | Planned |
 | [M7.5](#m75-standalone-raspberry-pi-prototype) | Standalone Raspberry Pi prototype | Planned |
@@ -68,6 +68,8 @@ Compare disabled and enabled nonlinear frequency compression using identical inp
 Compare a deterministic noise-reduction baseline against optional model-based processing. Include a close microphone condition and a competing voice. Run a model only if there is a concrete question it can answer.
 
 **Exit when** the report separates microphone placement from algorithm effects, lists latency and resource costs, and demonstrates the fallback with any model unavailable. Record quality regressions and licensing for every retained model.
+
+**2026-12-27.** The [offline comparison](M5.md) at `6f57c39` separated two simulated placements from processing in quiet, steady noise and a competing voice. The [validation record](M5-REPORT.md#acceptance-evidence) covers 48 file runs, timing, memory, licensing and bit-exact fallback. With a competing voice the model changed the target-to-error ratio by +0.738 dB at the listener position and −6.982 dB at the close position relative to deterministic suppression. Both missed the [1 dB criterion](VALIDATION.md#m5-numerical-protocol). Keep bypass as the default. The [Windows, Ubuntu and Cortex-M jobs](https://github.com/ananwanan/AnovaHear/actions/runs/52123488168) passed. Physical placement and listener outcomes remain unverified.
 
 ## M6 Output protection
 

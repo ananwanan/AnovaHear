@@ -63,7 +63,7 @@ The low-band tolerance allows FFT rounding below half a PCM16 code. A stationary
 
 Frozen on 2026-12-27 before candidate measurements. Can a learned gain using short-term spectral information reduce error against a clean target beyond a fixed noise-power rule, especially with a second voice? How much changes just by moving a simulated microphone? Use only generated signals at 48 kHz. Keep the C ABI and live routes on bypass.
 
-Use the [M4 reference inputs](M4-FIXTURES.md#reference-inputs) for evaluation only. Pad the mono sequence with 0.5 s of silence at each end. Use the ten individual syllables in reverse file order (vowel last after the nine reversed initials), played through linear interpolation at 1.25 times their original rate and repeated to length, as the competing voice. This models a change of pitch and timing using one synthesizer. Mix either no interference, stationary uniform noise (NumPy PCG64 seed 5), or the competing voice. Reuse the same sources and timing throughout.
+Use the [M4 reference inputs](M4-FIXTURES.md#reference-inputs) for evaluation only. Pad the mono sequence with 0.5 s of silence at each end. Concatenate the nine individual initial probes in reverse file order and append the vowel. Use linear interpolation at 1.25 times the original rate and repeat to length for the competing voice. This models a change of pitch and timing using one synthesizer. Mix either no interference, stationary uniform noise (NumPy PCG64 seed 5), or the competing voice. Reuse the same sources and timing throughout.
 
 | Simulated placement | Target RMS over unpadded sequence | Noise RMS | Competing voice RMS |
 | --- | ---: | ---: | ---: |
