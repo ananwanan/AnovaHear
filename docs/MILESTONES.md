@@ -8,7 +8,7 @@ This register owns milestone status. Dates depend on evidence from the preceding
 | --- | --- | --- |
 | [M0](#m0-portable-audio-foundation) | Portable audio foundation | Complete |
 | [M1](#m1-offline-audio-lab) | Offline audio lab | Complete |
-| [M2](#m2-windows-streaming) | Windows streaming | Planned |
+| [M2](#m2-windows-streaming) | Windows streaming | Blocked |
 | [M3](#m3-filter-bank-and-compression) | Filter bank and compression | Planned |
 | [M4](#m4-frequency-lowering) | Frequency lowering | Planned |
 | [M5](#m5-speech-enhancement) | Speech enhancement | Planned |
@@ -44,6 +44,8 @@ Add WAV input and output, a command-line experiment runner, waveform and spectru
 Connect capture and render through WASAPI on an isolated bench. Record callback timing, buffer sizes, discontinuities and measured loopback delay. Exercise microphone placement using a repeatable source.
 
 **Exit when** a wired baseline has a timing trace, a 30-minute run with no unexplained dropped blocks, and a demonstrated mute and recovery sequence after disconnect. Document any gap to the [latency targets](VALIDATION.md#engineering-targets).
+
+**2026-12-27.** The [Windows CLI](M2.md), memory simulations and [instrument analyzer](M2-MEASURE.md) passed the applicable [software checks](M2-REPORT.md#acceptance-evidence) at `ad68cf5`. The [Windows, Ubuntu and Cortex-M jobs](https://github.com/ananwanan/AnovaHear/actions/runs/52111682372) passed. No isolated wired bench was confirmed. Start with a protected load and a simultaneous two-channel reference measurement. The [wired trace, 30-minute run, disconnect mute, recovery, physical delay and placement comparison](M2-REPORT.md#physical-acceptance) remain unverified.
 
 ## M3 Filter bank and compression
 

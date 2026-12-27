@@ -16,23 +16,57 @@ add_custom_target(cargo_ffi
     BYPRODUCTS "${ffi}"
     VERBATIM)
 
-add_executable(m0_consumer tests/cpp/m0.cpp)
-add_dependencies(m0_consumer cargo_ffi)
-set_target_properties(m0_consumer PROPERTIES
-    CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
-target_include_directories(m0_consumer PRIVATE include)
-target_link_libraries(m0_consumer PRIVATE "${ffi}")
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+add_library(anovahear_abi INTERFACE)
+add_dependencies(anovahear_abi cargo_ffi)
+target_include_directories(anovahear_abi INTERFACE include)
+target_link_libraries(anovahear_abi INTERFACE "${ffi}")
 
 # Native dependencies reported by cargo rustc -- --print=native-static-libs.
 if(MSVC)
     # Cargo links the non-debug dynamic CRT in both profiles.
-    set_property(TARGET m0_consumer PROPERTY MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
-    target_link_libraries(m0_consumer PRIVATE kernel32 ntdll userenv ws2_32 dbghelp synchronization)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
+    target_link_libraries(anovahear_abi INTERFACE kernel32 ntdll userenv ws2_32 dbghelp synchronization)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    target_link_libraries(m0_consumer PRIVATE gcc_s util rt pthread m dl c)
+    target_link_libraries(anovahear_abi INTERFACE gcc_s util rt pthread m dl c)
 else()
     message(FATAL_ERROR "M0 host integration requires MSVC or Linux with GNU libraries")
 endif()
 
 enable_testing()
+add_executable(m0_consumer tests/cpp/m0.cpp)
+target_link_libraries(m0_consumer PRIVATE anovahear_abi)
 add_test(NAME m0_cpp_abi COMMAND m0_consumer)
+
+add_library(m2_stream STATIC src/m2/bridge.cpp src/m2/session.cpp src/m2/trace.cpp)
+target_include_directories(m2_stream PUBLIC src/m2)
+target_link_libraries(m2_stream PUBLIC anovahear_abi)
+if(MSVC)
+    target_compile_options(m2_stream PUBLIC /W4 /permissive-)
+else()
+    target_compile_options(m2_stream PUBLIC -Wall -Wextra -Wpedantic)
+endif()
+
+foreach(test IN ITEMS bridge session trace)
+    add_executable(m2_${test}_test tests/cpp/m2_${test}.cpp)
+    target_link_libraries(m2_${test}_test PRIVATE m2_stream)
+    add_test(NAME m2_${test} COMMAND m2_${test}_test)
+endforeach()
+
+# Optional wall-clock measurements are separate from deterministic CI checks.
+add_executable(m2_simulate tests/cpp/m2_simulate.cpp)
+target_link_libraries(m2_simulate PRIVATE m2_stream)
+
+if(WIN32)
+    add_executable(anovahear-stream src/m2/wasapi.cpp)
+    target_link_libraries(anovahear-stream PRIVATE m2_stream ole32 uuid avrt)
+    add_executable(m2_format_test tests/cpp/m2_format.cpp)
+    target_include_directories(m2_format_test PRIVATE src/m2)
+    target_link_libraries(m2_format_test PRIVATE uuid)
+    add_test(NAME m2_format COMMAND m2_format_test)
+    add_test(NAME m2_requires_opt_in
+        COMMAND "${CMAKE_COMMAND}" "-DSTREAM=$<TARGET_FILE:anovahear-stream>"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cpp/m2_cli.cmake")
+endif()

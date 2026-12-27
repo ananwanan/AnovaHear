@@ -4,6 +4,8 @@ AnovaHear is an open research project for making everyday conversation easier to
 
 The [offline audio lab](docs/M1.md) runs 48 kHz mono or stereo PCM16 WAV files through the [portable Rust bypass](docs/M0.md). It saves a new WAV, a waveform and spectrum plot, numeric data and an experiment manifest. A separate C++17 executable checks the same core through the [C header](include/anovahear.h). Neither path opens an audio device.
 
+The [Windows streaming CLI](docs/M2.md) connects selected WASAPI endpoints through that same core. Start with the [device-free checks](docs/M2.md#build-and-verify-without-audio). Live output requires an isolated bench with independent mute and no listener. The [M2 report](docs/M2-REPORT.md) separates host results from outstanding physical measurements.
+
 ## Quick start
 
 From a clean checkout with stable Rust and a host linker, generate a test tone and inspect the first 1,024 frames. Run these commands from the repository root with the default Cargo target directory.
@@ -30,7 +32,7 @@ See the [full reproduction steps](docs/M0.md#clean-checkout) for prerequisites, 
 
 ## What we plan to build
 
-- **Windows streaming.** Connect wired capture and render on an isolated bench and measure loopback delay.
+- **Wired baseline.** Measure loopback delay, sustained operation and disconnect recovery on an isolated Windows bench.
 - **Mobile companion.** Try nearby speech capture, optional captions and device controls on Android and iOS.
 - **[Standalone Raspberry Pi prototype](docs/M7.5.md).** Measure wired audio delay and test fault recovery on ARM Linux without a phone or PC.
 - **Pocket processor.** Run the essential audio path locally on an embedded device with wired output. Keep the phone optional for everyday operation.
@@ -45,6 +47,7 @@ Future audio and hardware adapters will use the same portable Rust core. One ear
 | Check progress or pick a task | [Milestones M0–M12](docs/MILESTONES.md) |
 | Reproduce the first integration | [M0 build and ABI contract](docs/M0.md) |
 | Inspect a WAV and reproduce a known spectral peak | [M1 offline lab](docs/M1.md) |
+| Build the Windows CLI and reproduce a timing trace | [M2 streaming](docs/M2.md) and [measurement protocol](docs/M2-MEASURE.md) |
 | Trace a block from capture to output | [Architecture](docs/ARCHITECTURE.md) |
 | Design a comparison or review a safety claim | [Validation and safety](docs/VALIDATION.md) |
 | Work with an AI coding assistant | [Agent instructions](AGENTS.md) and [skills](SKILLS.md) |

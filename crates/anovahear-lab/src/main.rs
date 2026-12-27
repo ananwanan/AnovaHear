@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod inspect;
+mod measure;
 mod runner;
 mod wav;
 
@@ -17,13 +18,27 @@ AnovaHear offline lab (48 kHz mono/stereo PCM16 WAV)
   anovahear-lab tone <new.wav>
   anovahear-lab run <input.wav> <new-directory> --source generated|licensed
                     [--block-frames 48|96] [--start-frame N]
+  anovahear-lab probe <new.wav>
+  anovahear-lab synthetic <new.wav> <delay-frames> <attenuation-divisor>
+  anovahear-lab calibrate <split.wav>
+  anovahear-lab delay <stereo.wav> <signed-calibration-frames>
+  anovahear-lab placement <listener.wav> <speaker.wav>
 
 tone writes a generated 1500 Hz mono fixture. run saves a bypass WAV, a JSON
 manifest, inspection.svg and two CSV files. Defaults are 48 frames per call
-and inspection from frame 0. Use only generated or permitted material.";
+and inspection from frame 0. Use only generated or permitted material.
+probe writes five mono test bursts. synthetic creates a stereo simulation.
+calibrate, delay and placement analyze simultaneous reference and return captures
+as described in docs/M2-MEASURE.md. Isolated instruments only.";
 
 fn invalid(message: &'static str) -> io::Error {
     io::Error::new(ErrorKind::InvalidInput, message)
+}
+
+fn integer<T: std::str::FromStr>(arg: &OsString) -> io::Result<T> {
+    arg.to_str()
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(|| invalid("expected an integer"))
 }
 
 fn settings(args: &[OsString]) -> io::Result<runner::Settings> {
@@ -71,12 +86,33 @@ fn execute(args: &[OsString]) -> io::Result<()> {
     let help = |arg: &OsString| arg == "--help" || arg == "-h";
     match args {
         [cmd] if help(cmd) => writeln!(io::stdout().lock(), "{USAGE}")?,
-        [cmd, arg] if (cmd == "tone" || cmd == "run") && help(arg) => {
+        [cmd, arg]
+            if matches!(
+                cmd.to_str(),
+                Some("tone" | "run" | "probe" | "synthetic" | "calibrate" | "delay" | "placement")
+            ) && help(arg) =>
+        {
             writeln!(io::stdout().lock(), "{USAGE}")?;
         }
         [cmd, path] if cmd == "tone" => runner::tone(Path::new(path))?,
         [cmd, input, dir, options @ ..] if cmd == "run" => {
             runner::run(Path::new(input), Path::new(dir), settings(options)?)?;
+        }
+        [cmd, path] if cmd == "probe" => measure::generate(Path::new(path), None)?,
+        [cmd, path, lag, divisor] if cmd == "synthetic" => {
+            measure::generate(Path::new(path), Some((integer(lag)?, integer(divisor)?)))?;
+        }
+        [cmd, path] if cmd == "calibrate" => {
+            let result = measure::calibrate(Path::new(path))?;
+            writeln!(io::stdout().lock(), "{result:#}")?;
+        }
+        [cmd, path, skew] if cmd == "delay" => {
+            let result = measure::delay(Path::new(path), integer(skew)?)?;
+            writeln!(io::stdout().lock(), "{result:#}")?;
+        }
+        [cmd, listener, speaker] if cmd == "placement" => {
+            let result = measure::placement(Path::new(listener), Path::new(speaker))?;
+            writeln!(io::stdout().lock(), "{result:#}")?;
         }
         _ => return Err(invalid(USAGE)),
     }

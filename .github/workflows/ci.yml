@@ -21,7 +21,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
-      - name: Rust workspace, offline audio lab and C++17 Release integration
+      - name: Rust workspace, offline lab, C++17 integration and device-free streaming tests
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
