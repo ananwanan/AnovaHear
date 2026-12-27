@@ -14,7 +14,7 @@ This register owns milestone status. Dates depend on evidence from the preceding
 | [M5](#m5-speech-enhancement) | Speech enhancement | Complete |
 | [M6](#m6-output-protection) | Output protection | Blocked |
 | [M7](#m7-mobile-experiments) | Mobile experiments | Blocked |
-| [M7.5](#m75-standalone-raspberry-pi-prototype) | Standalone Raspberry Pi prototype | Planned |
+| [M7.5](#m75-standalone-raspberry-pi-prototype) | Standalone Raspberry Pi prototype | Blocked |
 | [M8](#m8-embedded-port) | Embedded port | Planned |
 | [M9](#m9-microphones-and-power) | Microphones and power | Planned |
 | [M10](#m10-portable-prototype) | Portable prototype | Planned |
@@ -92,6 +92,8 @@ Evaluate Android and iOS adapters separately. Compare a wired path with availabl
 Run the shared Rust core on a [Raspberry Pi with wired audio](M7.5.md). Use a C++17 ALSA adapter for simultaneous capture and playback. Demonstrate local operation with the phone, PC and network disconnected. Keep the output on an isolated test load.
 
 **Exit when** a physical Pi reproduces the host fixtures, the wired route meets the [stability target](VALIDATION.md#engineering-targets) and the applicable M6 fault checks pass in both bypass and processed modes. Publish the [Pi measurements](VALIDATION.md#raspberry-pi-bench-tests), any gap to the delay target and the workload to retest at M8.
+
+**2026-12-28.** The [ALSA prototype](M7.5.md) at `0fcfb27` passed [native ARM64 Linux](https://github.com/ananwanan/AnovaHear/actions/runs/52151526253/job/161263334396) and host checks for protected bypass and fixed unity reconstruction. The [validation record](M7.5-REPORT.md) separates simulations from the [physical checks](M7.5-REPORT.md#physical-acceptance). No Pi and protected USB bench were confirmed. First repeat the digital fixtures on a Pi and verify independent protection on an isolated load with the Pi disconnected. Standalone operation, wired timing, stability, resource use and fault recovery in both modes remain unverified.
 
 ## M8 Embedded port
 
