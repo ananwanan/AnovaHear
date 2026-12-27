@@ -70,6 +70,34 @@ add_executable(m7_test tests/cpp/m7.cpp)
 target_link_libraries(m7_test PRIVATE m7_mobile)
 add_test(NAME m7_mobile COMMAND m7_test)
 
+add_library(m75_duplex STATIC src/m75/duplex.cpp)
+target_include_directories(m75_duplex PUBLIC src/m75)
+target_link_libraries(m75_duplex PUBLIC m2_stream)
+foreach(test IN ITEMS dsp duplex)
+    add_executable(m75_${test}_test tests/cpp/m75_${test}.cpp)
+    target_link_libraries(m75_${test}_test PRIVATE m75_duplex)
+    add_test(NAME m75_${test} COMMAND m75_${test}_test)
+endforeach()
+
+option(ANOVAHEAR_ALSA "Build the isolated USB bench adapter for Linux" OFF)
+if(ANOVAHEAR_ALSA)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        message(FATAL_ERROR "The ALSA adapter requires Linux")
+    endif()
+    find_package(ALSA REQUIRED)
+    add_executable(anovahear-pi src/m75/main.cpp src/m75/alsa.cpp)
+    target_link_libraries(anovahear-pi PRIVATE m75_duplex ALSA::ALSA)
+    add_test(NAME m75_requires_opt_in
+        COMMAND "${CMAKE_COMMAND}" "-DPI=$<TARGET_FILE:anovahear-pi>"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cpp/m75_cli.cmake")
+
+    # The private null PCM fixture is absent from the bench executable.
+    add_executable(m75_alsa_test tests/cpp/m75_alsa.cpp src/m75/alsa.cpp)
+    target_compile_definitions(m75_alsa_test PRIVATE ANOVAHEAR_ALSA_TEST)
+    target_link_libraries(m75_alsa_test PRIVATE m75_duplex ALSA::ALSA)
+    add_test(NAME m75_alsa COMMAND m75_alsa_test)
+endif()
+
 # Optional wall-clock measurements are separate from deterministic CI checks.
 add_executable(m2_simulate tests/cpp/m2_simulate.cpp)
 target_link_libraries(m2_simulate PRIVATE m2_stream)
