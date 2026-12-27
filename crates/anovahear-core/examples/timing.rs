@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use anovahear_core::{Channel, Error, MAX_SAMPLES, Multiband, Stream};
+use anovahear_core::{Channel, Error, FrequencyCompression, MAX_SAMPLES, Multiband, Stream};
 use std::fs::{self, File};
 use std::hint::black_box;
 use std::io::{self, BufWriter, Write};
@@ -84,7 +84,7 @@ fn main() -> io::Result<()> {
         _ => return Err(io::Error::other("usage: timing [new-directory]")),
     };
 
-    // Generate interleaved stereo noise once for all six runs.
+    // Generate interleaved stereo noise once for all runs.
     let mut seed = 0x4148_0003_u32;
     let fixture: Vec<_> = (0..2 * (WARMUP + FRAMES))
         .map(|_| {
@@ -109,6 +109,14 @@ fn main() -> io::Result<()> {
             let stream = Multiband::new(48_000, &[channel; 2], 3000.0).unwrap();
             measure(mode, block, stream, Multiband::process, &fixture, &mut raw)?;
         }
+        measure(
+            "nfc",
+            block,
+            FrequencyCompression::new(48_000, 2, 3000.0, 2.0).unwrap(),
+            FrequencyCompression::process,
+            &fixture,
+            &mut raw,
+        )?;
     }
     Ok(())
 }

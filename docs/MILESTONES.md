@@ -10,7 +10,7 @@ This register owns milestone status. Dates depend on evidence from the preceding
 | [M1](#m1-offline-audio-lab) | Offline audio lab | Complete |
 | [M2](#m2-windows-streaming) | Windows streaming | Blocked |
 | [M3](#m3-filter-bank-and-compression) | Filter bank and compression | Complete |
-| [M4](#m4-frequency-lowering) | Frequency lowering | Planned |
+| [M4](#m4-frequency-lowering) | Frequency lowering | Complete |
 | [M5](#m5-speech-enhancement) | Speech enhancement | Planned |
 | [M6](#m6-output-protection) | Output protection | Planned |
 | [M7](#m7-mobile-experiments) | Mobile experiments | Planned |
@@ -60,6 +60,8 @@ Add a configurable filter bank, per-channel WDRC and a unity reference. Keep con
 Compare disabled and enabled nonlinear frequency compression using identical inputs. Examine what happens to nearby high-frequency cues, lower bands and block boundaries.
 
 **Exit when** synthetic sweeps and permitted Mandarin material show where energy moves, what changes below the transition and which cases regress. Document a keep, revise or disable decision. Leave listener benefit unclaimed.
+
+**2026-12-27.** The [offline comparison](M4.md) at `f7740d1` covered 19 sweep points, boundary and collision tests and [11 synthetic Mandarin probes](M4-FIXTURES.md). The [validation record](M4-REPORT.md#acceptance-evidence) shows a maximum steady lower-tone error of 1.49 × 10⁻⁷ FS. Two nearby high tones nearly cancelled and high-band centroid gaps narrowed in all nine syllable pairs. Keep nonlinear frequency compression disabled by default and off live routes. Its 512-frame delay exceeds both wired targets and host period misses remain unresolved. The [Windows, Ubuntu and Cortex-M jobs](https://github.com/ananwanan/AnovaHear/actions/runs/52117633514) passed. Listener benefit remains unverified.
 
 ## M5 Speech enhancement
 
