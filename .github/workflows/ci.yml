@@ -122,7 +122,7 @@ jobs:
 
   ios:
     name: iOS bench app and simulator
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v6
       - name: Build the unsigned device app and simulator app
