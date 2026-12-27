@@ -113,6 +113,16 @@ Fixed on 2026-12-27 before evaluation. Can a phone sustain protected USB bypass 
 
 Use the [M7.5 setup](M7.5.md#bench-setup) and the [engineering targets](#engineering-targets). Record the Pi model, OS and kernel, audio interface, mixer settings, negotiated formats, period and buffer sizes, and power source. Keep the output on an instrumented load throughout.
 
+### M7.5 digital protocol
+
+Fixed on 2026-12-28 before measurements. Compare immediate bypass with the [M3 unity bank](M3.md#processor-contract) at 3000 Hz, using generated signals only. This is the only opt-in processed route for the Pi. Keep compression, frequency lowering, suppression and models off the device. Apply the [M6 digital rules](#m6-digital-protocol) after either mode.
+
+- At the C ABI use the same xorshift32 sequence (seed `0x41480001`), extremes, silence and boundary impulse on host and target. For mono and each stereo lane compare bypass bits directly. Against the input delayed by 32 frames require unity peak error ≤ 0.000001 FS, RMS error ≤ 0.0000001 FS and zero leakage, using the M3 rounding allowances. Repeat after reset and at 48 and 96 frames with bit equality on each host.
+- At the adapter use signed little-endian PCM16, mono or left/right stereo. Vary 48 kHz device periods independently of DSP calls. Split reads and writes, including zero progress, across block boundaries. Require silence for one playback period, then exact PCM codes after the declared delay, rounding and final ±4096-code ceiling. No skips, duplication or channel swaps. Count any remaining captured frames discarded at explicit shutdown separately.
+- Exercise both modes with simulated faults. Reject unknown formats or a missing route confirmation before capture starts. Stop on the first fault, including at a DSP or service period, 100 ms without either direction advancing, or 2 s without completing priming. Suppress pending writes, drop both directions and require a fresh selection and arm. Time unpaced memory replays separately from deterministic checks.
+
+### Physical evidence
+
 | Test | Evidence to collect |
 | --- | --- |
 | Digital comparison | Compare identical fixtures at the DSP boundary on the host and Pi. Check bit equality in bypass and declared tolerances for each enabled stage. Measure the physical path separately. |
