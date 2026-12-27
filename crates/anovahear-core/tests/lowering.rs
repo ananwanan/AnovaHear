@@ -117,7 +117,9 @@ fn lower_band_and_seams() {
         for i in DELAY..TONE - DELAY {
             worst = worst.max(error(i).abs());
             // Test both the input and the causal output block grids.
-            if i > DELAY && (i % 48 == 0 || (i + DELAY) % 48 == 0 || i % 128 == 0) {
+            if i > DELAY
+                && (i.is_multiple_of(48) || (i + DELAY).is_multiple_of(48) || i.is_multiple_of(128))
+            {
                 seam = seam.max((error(i) - error(i - 1)).abs());
             }
         }
