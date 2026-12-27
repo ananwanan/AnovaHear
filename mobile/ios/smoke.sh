@@ -34,9 +34,11 @@ runtime, phone = sorted(choices)[-1]
 device = sim("create", "AnovaHear M7 smoke", phone, runtime)
 app = "org.anovahear.bench"
 try:
-    # A cold simulator on a hosted Mac can take several minutes to boot.
+    # A cold hosted simulator can spend several minutes on the first
+    # installation even after bootstatus reports readiness.
     sim("bootstatus", device, "-b", timeout=600)
-    sim("install", device, "build/m7-ios/iphonesimulator/Release-iphonesimulator/AnovaHear.app")
+    sim("install", device, "build/m7-ios/iphonesimulator/Release-iphonesimulator/AnovaHear.app",
+        timeout=600)
     sim("privacy", device, "revoke", "microphone", app)
     output = sim("launch", "--console", device, app, "--smoke")
     if "M7 iOS denied and companion smoke passed" not in output:
