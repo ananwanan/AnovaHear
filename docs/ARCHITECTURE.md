@@ -20,7 +20,7 @@ flowchart TD
     I -->|Mute| E
 ```
 
-The reference path preserves the input for comparison. All physical output routes, including algorithm bypass, share the final protection stage. Before M6, live experiments use isolated instruments with no listener connected. Mute takes priority over every mode. A stalled display, recorder or caption worker may lose updates but must never stall audio.
+The reference path preserves the input for comparison. The [M3 filter bank](M3.md) is an opt-in Rust processor for offline experiments. It keeps floating-point headroom and never feeds the C ABI or the Windows stream. All physical output routes, including algorithm bypass, share the final protection stage. Before M6, live experiments use isolated instruments with no listener connected. Mute takes priority over every mode. A stalled display, recorder or caption worker may lose updates but must never stall audio.
 
 ## Ownership
 

@@ -25,6 +25,24 @@ These figures are design targets. Meeting them does not establish comfort, safe 
 5. Measure delay with a known reference signal and simultaneous capture of the input reference and output. Record calibration and the number of repeated trials. Report ambiguous correlation peaks, drift and discontinuities. A callback timer alone cannot measure end-to-end delay.
 6. Compare the same fixtures after reset, across legal block partitions and against each optimized implementation. Use bit equality for bypass. For floating-point algorithms, justify tolerances by metric and platform.
 
+## M3 numerical protocol
+
+Frozen on 2026-12-27 before evaluating the candidate. Use generated 48 kHz signals only, with no level matching, resampling, added noise, playback or random seed. Compare the unchanged bypass, a two-band unity sum and independent low/high WDRC. The proposed bank is a 65-tap symmetric, DC-normalized Blackman-windowed sinc and its complement relative to a 32-frame delay. Repeat the fixtures after reset and with 48- and 96-frame partitions. Compare sample bits across those runs on each host.
+
+| Check | Fixture and metric | Required result |
+| --- | --- | --- |
+| Reference and isolation | One active stereo channel at a time, both directions. Unit impulse at frame 47 and one-second linear 20–20,000 Hz sine sweep at 0.75 FS peak. Append silence to retain the response. | Bypass bit exact. Inactive samples exactly zero in unity and WDRC. |
+| Unity reconstruction | Compare both fixtures at 1,500, 3,000 and 10,000 Hz crossovers against bypass delayed by the measured lag. Include startup and tail. | Maximum absolute error ≤ 0.000001 FS, RMS error ≤ 0.0000001 FS. Unity WAV rounds back to the original PCM16 codes. |
+| Delay | Locate the impulse peak and maximize the sweep dot product against the input for integer lags 0–64. Compute group delay from adjacent impulse DFT phase differences at 125 Hz spacing through 20 kHz. | Unique peaks at 32 frames. Each group delay within 0.01 frame of 32. |
+| Band selection | Keep low gain at unity and set high gain to −6.0206 dB with 1:1 ratios. Measure impulse transfer magnitudes for 3,000 and 6,000 Hz splits. | At the split, 0.75 ± 0.002. At 3,000 Hz below and above it, respectively 1 and 0.5 ± 0.002. |
+| Static WDRC | Use DC for low and alternating polarity at Nyquist for high to hold absolute level constant. Step through −60, −42, −36, −30, −12, −30 dBFS, then silence, 600 ms each. | Mean output magnitude over the last 48 output frames before the next input transition (32 frames before the next aligned edge) within 0.01 dB of the analytical curve on each nonzero plateau. Exact silence after the FIR clears. |
+| Dynamics | For −30 → −12 → −30, recover the envelope from the measured gain above the knee. Measure the first 63.212% crossing of each linear envelope change after the FIR transition. Count from the delay-aligned step, including the crossing sample. | Attack and release each within 0.25 ms of their specified time constant. |
+| Transient peaks | Compare both complete step responses with a separate binary64 convolution and detector. Measure maximum upward-step output relative to settled analytical output, in dB, including the FIR edge. | Overshoot within 0.025 dB of the model, maximum sample error ≤ 0.0001 FS, absolute output peak below 1 FS on these fixtures. |
+
+Use a 3,000 Hz split for the level tests. In low/high order the knees are −42/−36 dBFS, ratios 2:1 and 3:1, gains +6/+3 dB, attack 5/10 ms and release 25/50 ms. For magnitude `x`, smooth linear peak level `e` by adding `(x - e) * (1 - exp(-1 / (48 * time_ms)))` to the previous value, using attack on rises. Start at zero. Gain in dB is the configured gain less `max(0, 20 log10(e) - knee) * (1 - 1/ratio)`, with no reduction at zero.
+
+The unity limits allow binary32 rounding in subtraction and summation while staying well below half a PCM16 code. Phase and gain tolerances allow small residuals from the finite window and coefficient rounding while resolving a single frame or an incorrect band. Level and model tolerances allow accumulated rounding over thousands of detector updates. The crossing window allows 12 samples for edge ringing and discrete time measurement. These limits apply to the specified host fixtures. Preserve deviations and investigate failures before changing any threshold. Record host timing separately from filter delay and physical measurements.
+
 ## Raspberry Pi bench tests
 
 Use the [M7.5 setup](M7.5.md#bench-setup) and the [engineering targets](#engineering-targets). Record the Pi model, OS and kernel, audio interface, mixer settings, negotiated formats, period and buffer sizes, and power source. Keep the output on an instrumented load throughout.

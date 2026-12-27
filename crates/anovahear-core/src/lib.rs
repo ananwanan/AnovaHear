@@ -1,7 +1,10 @@
-//! Allocation-free reference path for interleaved, normalized PCM.
+//! Allocation-free bypass and two-band processing for interleaved PCM.
 
 #![no_std]
 #![forbid(unsafe_code)]
+
+mod multiband;
+pub use multiband::{Channel, ConfigError, DELAY_FRAMES, Multiband, Wdrc};
 
 /// Maximum number of samples in either span (96 stereo frames).
 pub const MAX_SAMPLES: usize = 192;
@@ -49,6 +52,13 @@ impl Stream {
         input: &[f32],
         output: &mut [f32],
     ) -> Result<u32, Error> {
+        self.check_pcm(frames, input, output)?;
+        output.copy_from_slice(input);
+        Ok(frames)
+    }
+
+    // Check even the last sample before advancing any processor's state.
+    fn check_pcm(&self, frames: u32, input: &[f32], output: &mut [f32]) -> Result<(), Error> {
         if let Err(error) = self.validate_block(frames, input.len(), output.len()) {
             if error != Error::SpanTooLarge {
                 output.fill(0.0);
@@ -61,9 +71,7 @@ impl Stream {
             return Err(Error::InvalidSample);
         }
 
-        // Validation established equal lengths and checked even the last sample.
-        output.copy_from_slice(input);
-        Ok(frames)
+        Ok(())
     }
 
     /// Check frame count and both lengths in samples without accessing buffers.

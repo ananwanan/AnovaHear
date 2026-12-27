@@ -44,6 +44,14 @@ fn wave(channels: u16, samples: &[i16]) -> Vec<u8> {
     bytes
 }
 
+fn pcm_hash(pcm: &[u8]) -> String {
+    let mut hash = String::new();
+    for byte in Sha256::digest(pcm) {
+        write!(hash, "{byte:02x}").unwrap();
+    }
+    hash
+}
+
 fn check_result(dir: &Path, expected: &[u8], block: usize, start: usize, source: &str) -> Value {
     let actual = fs::read(dir.join("bypass.wav")).unwrap();
     assert_eq!(actual.len(), expected.len());
@@ -55,13 +63,9 @@ fn check_result(dir: &Path, expected: &[u8], block: usize, start: usize, source:
     let channels = expected[22] as usize;
     let frames = pcm.len() / (2 * channels);
     let blocks = frames.div_ceil(block);
-    let mut hash = String::new();
-    for byte in Sha256::digest(pcm) {
-        write!(hash, "{byte:02x}").unwrap();
-    }
     assert_eq!(record["schema_version"], 1);
     assert_eq!(record["input"]["source"], source);
-    assert_eq!(record["input"]["pcm_sha256"], hash);
+    assert_eq!(record["input"]["pcm_sha256"], pcm_hash(pcm));
     assert_eq!(record["format"]["encoding"], "pcm_s16le");
     let layout = if channels == 1 {
         "mono"
@@ -208,6 +212,154 @@ fn one_frame_and_exact_blocks_have_correct_lengths_and_padding() {
         cli(dir, &[&["run", INPUT, OUTPUT][..], &options].concat(), true);
         check_result(&dir.join(OUTPUT), &expected, block, 0, "generated");
     }
+}
+
+#[test]
+fn unity_reconstructs_stereo_impulse_and_sweep_including_the_last_frame() {
+    let temp = tempdir().unwrap();
+    let dir = temp.path();
+    let stereo: Vec<i16> = (0..48_000)
+        .flat_map(|frame| {
+            let t = frame as f64 / 48_000.0;
+            let phase = TAU * (20.0 * t + 0.5 * (20_000.0 - 20.0) * t * t);
+            let impulse = if frame == 47 { i16::MIN } else { 0 };
+            [impulse, (24_576.0 * phase.sin()).round() as i16]
+        })
+        .collect();
+    let expected = wave(2, &stereo);
+    fs::write(dir.join(INPUT), &expected).unwrap();
+    for hz in [1500, 3000, 10000] {
+        for block in [48, 96] {
+            let name = format!("{hz}-{block}");
+            cli(
+                dir,
+                &[
+                    "run",
+                    INPUT,
+                    &name,
+                    "--source",
+                    "generated",
+                    "--mode",
+                    "unity",
+                    "--block-frames",
+                    &block.to_string(),
+                    "--crossover-hz",
+                    &hz.to_string(),
+                ],
+                true,
+            );
+            let output = dir.join(name);
+            assert!(fs::read(output.join("unity.wav")).unwrap() == expected);
+            let record: Value =
+                serde_json::from_slice(&fs::read(output.join("manifest.json")).unwrap()).unwrap();
+            let path = &record["processing"];
+            assert_eq!(path["mode"], "unity");
+            assert_eq!(path["crossover_hz"], hz);
+            assert_eq!(path["blocks"], 48_000 / block + 1);
+            assert_eq!(path["padding_frames"], block - 32);
+            assert_eq!(path["saturated_samples"], 0);
+            for band in ["low", "high"] {
+                assert_eq!(path["bands"][band]["gain_db"], 0.0);
+                assert_eq!(path["bands"][band]["ratio"], 1.0);
+            }
+        }
+    }
+}
+
+#[test]
+fn wdrc_compensates_delay_and_counts_clips_only_in_the_saved_interval() {
+    let temp = tempdir().unwrap();
+    let dir = temp.path();
+    let mut stereo = [0; 192];
+    stereo[0] = 8192;
+    stereo[191] = i16::MIN;
+    let expected = wave(2, &stereo);
+    fs::write(dir.join(INPUT), &expected).unwrap();
+    let mut results = Vec::new();
+    for (name, block, hz) in [("short", 48, 3000), ("long", 96, 3000), ("other", 96, 6000)] {
+        let frames = block.to_string();
+        let crossover = hz.to_string();
+        let mut args = vec![
+            "run",
+            INPUT,
+            name,
+            "--source",
+            "generated",
+            "--mode",
+            "wdrc",
+            "--block-frames",
+            &frames,
+            "--start-frame",
+            "95",
+        ];
+        if hz != 3000 {
+            args.extend(["--crossover-hz", &crossover]);
+        }
+        let status = cli(dir, &args, true);
+        assert!(String::from_utf8_lossy(&status).contains("saturated 1 sample"));
+        let out = dir.join(name);
+        let bytes = fs::read(out.join("wdrc.wav")).unwrap();
+        assert_eq!(bytes.len(), expected.len());
+        assert!(bytes[..44] == expected[..44]);
+        assert!(i16::from_le_bytes([bytes[44], bytes[45]]) > stereo[0]);
+        assert!(bytes[bytes.len() - 4..] == expected[expected.len() - 4..]);
+        results.push(bytes);
+        let manifest = fs::read_to_string(out.join("manifest.json")).unwrap();
+        assert!(!manifest.contains("canary"));
+        let record: Value = serde_json::from_str(&manifest).unwrap();
+        assert_eq!(record["input"]["pcm_sha256"], pcm_hash(&expected[44..]));
+        let path = &record["processing"];
+        assert_eq!(path["mode"], "wdrc");
+        assert_eq!(path["crossover_hz"], hz);
+        assert_eq!(path["blocks"], 96 / block + 1);
+        assert_eq!(path["padding_frames"], block - 32);
+        assert_eq!(path["flush_frames"], 32);
+        assert_eq!(path["trimmed_delay_frames"], 32);
+        assert_eq!(path["saturated_samples"], 1);
+        assert_eq!(path["bands"]["low"]["threshold_dbfs"], -42.0);
+        assert_eq!(path["bands"]["high"]["ratio"], 3.0);
+        assert_eq!(record["inspection"]["frames"], 1);
+        let csv = fs::read_to_string(out.join("waveform.csv")).unwrap();
+        assert!(csv.lines().nth(2).unwrap().starts_with("95,1,-32768,"));
+    }
+    assert!(results[0] == results[1]);
+    assert!(results[1] != results[2]);
+    assert!(fs::read(dir.join(INPUT)).unwrap() == expected);
+}
+
+#[test]
+fn only_generated_input_can_select_a_valid_candidate() {
+    let temp = tempdir().unwrap();
+    let dir = temp.path();
+    let input = wave(1, &[i16::MAX]);
+    fs::write(dir.join(INPUT), &input).unwrap();
+    for (source, options) in [
+        ("licensed", &["--mode", "wdrc"][..]),
+        ("licensed", &["--mode", "unity"]),
+        ("generated", &["--mode", "canary"]),
+        ("generated", &["--mode", "wdrc", "--mode", "unity"]),
+        ("generated", &["--crossover-hz", "3000"]),
+        ("generated", &["--mode", "bypass", "--crossover-hz", "3000"]),
+        ("generated", &["--mode", "wdrc", "--crossover-hz", "1499"]),
+        ("generated", &["--mode", "unity", "--crossover-hz", "10001"]),
+        ("generated", &["--mode", "wdrc", "--crossover-hz", "3000.5"]),
+    ] {
+        let args = ["run", INPUT, OUTPUT, "--source", source];
+        cli(dir, &[args.as_slice(), options].concat(), false);
+        assert!(!dir.join(OUTPUT).exists());
+    }
+    let args = [
+        "run",
+        INPUT,
+        OUTPUT,
+        "--source",
+        "generated",
+        "--mode",
+        "wdrc",
+    ];
+    cli(dir, &args, true);
+    cli(dir, &args, false);
+    assert!(fs::read(dir.join(OUTPUT).join("wdrc.wav")).unwrap() == input);
 }
 
 #[test]
