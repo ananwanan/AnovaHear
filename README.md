@@ -2,11 +2,22 @@
 
 AnovaHear is an open research project for making everyday conversation easier to follow. When two people talk across a table, which changes help the listener catch individual words with less effort?
 
-The [portable audio foundation](docs/M0.md) passes synthetic PCM through a safe Rust core. A C++17 executable calls the host static library through the [C header](include/anovahear.h) and checks the returned bytes, frame counts and error behavior. The tests use no audio devices.
+The [offline audio lab](docs/M1.md) runs 48 kHz mono or stereo PCM16 WAV files through the [portable Rust bypass](docs/M0.md). It saves a new WAV, a waveform and spectrum plot, numeric data and an experiment manifest. A separate C++17 executable checks the same core through the [C header](include/anovahear.h). Neither path opens an audio device.
 
 ## Quick start
 
-Use a clean checkout with stable Rust, CMake 3.21+, Ninja and an x64 C++17 compiler. On Windows, run `. ./scripts/Enter-Msvc.ps1` in PowerShell 7.3 or later first. On Linux, use a shell with G++ and Cargo on `PATH`. Run from the repository root.
+From a clean checkout with stable Rust and a host linker, generate a test tone and inspect the first 1,024 frames. Run these commands from the repository root with the default Cargo target directory.
+
+```sh
+cargo run --quiet --locked --release -p anovahear-lab -- tone target/m1-tone.wav
+cargo run --quiet --locked --release -p anovahear-lab -- run target/m1-tone.wav target/m1-48 --source generated
+```
+
+Open `target/m1-48/inspection.svg` locally. The spectrum should peak at 1500 Hz. Use [fresh output names](docs/M1.md#run-an-experiment) for each run. Keep the WAV and derived files private.
+
+## Integration checks
+
+For the full workspace, add CMake 3.21+, Ninja and an x64 C++17 compiler. On Windows, run `. ./scripts/Enter-Msvc.ps1` in PowerShell 7.3 or later first. On Linux, use a shell with G++ and Cargo on `PATH`.
 
 ```sh
 cargo test --workspace --locked
@@ -15,11 +26,11 @@ cmake --build build/m0 --config Release
 ctest --test-dir build/m0 -C Release --output-on-failure --no-tests=error
 ```
 
-See the [full reproduction steps](docs/M0.md#clean-checkout) for prerequisites, lint and the Cortex-M compile check. The [validation report](docs/M0-REPORT.md) records test counts, tool versions and CI evidence.
+See the [full reproduction steps](docs/M0.md#clean-checkout) for prerequisites, lint and the Cortex-M compile check. The [M0 report](docs/M0-REPORT.md) records the original integration checks. The [M1 report](docs/M1-REPORT.md) covers WAV round trips, invalid inputs and spectral accuracy.
 
 ## What we plan to build
 
-- **Windows audio lab.** Replay the same recording through different signal paths, inspect the differences and measure delay.
+- **Windows streaming.** Connect wired capture and render on an isolated bench and measure loopback delay.
 - **Mobile companion.** Try nearby speech capture, optional captions and device controls on Android and iOS.
 - **[Standalone Raspberry Pi prototype](docs/M7.5.md).** Measure wired audio delay and test fault recovery on ARM Linux without a phone or PC.
 - **Pocket processor.** Run the essential audio path locally on an embedded device with wired output. Keep the phone optional for everyday operation.
@@ -33,6 +44,7 @@ Future audio and hardware adapters will use the same portable Rust core. One ear
 | Understand the use cases, alternatives and product decisions | [Project plan](docs/PROJECT_PLAN.md) |
 | Check progress or pick a task | [Milestones M0–M12](docs/MILESTONES.md) |
 | Reproduce the first integration | [M0 build and ABI contract](docs/M0.md) |
+| Inspect a WAV and reproduce a known spectral peak | [M1 offline lab](docs/M1.md) |
 | Trace a block from capture to output | [Architecture](docs/ARCHITECTURE.md) |
 | Design a comparison or review a safety claim | [Validation and safety](docs/VALIDATION.md) |
 | Work with an AI coding assistant | [Agent instructions](AGENTS.md) and [skills](SKILLS.md) |

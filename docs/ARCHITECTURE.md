@@ -2,7 +2,7 @@
 
 [Project plan](PROJECT_PLAN.md) · [M0 contract](M0.md) · [Measurement protocol](VALIDATION.md)
 
-This is the target design. M0 exercises the boundary with synthetic data. Every later platform supplies its own I/O and runs the same test vectors.
+This is the target design. M0 exercises the C boundary with synthetic data. The [M1 file adapter](M1.md) calls the same safe Rust core directly from a host process. WAV handling, hashing, plotting and the analysis window stay outside the core. Every later platform supplies its own I/O and runs the same test vectors.
 
 ## Signal and control paths
 
