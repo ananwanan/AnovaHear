@@ -82,6 +82,20 @@ These fixed linear transfers model direct sound only. Preserve gain differences.
 
 Report host execution times, misses, state and buffering apart from sample lag. Neither synthetic placement nor an unpaced timer provides physical evidence for M2.
 
+## M6 digital protocol
+
+Fixed on 2026-12-27 before evaluation. Use the 48 kHz mono and stereo reference route. Keep the raw M0 copy and M1 files unchanged. Test the last stage with both bypass and generated post-processor output. Keep M3–M5 experiments off devices. Use sample bits, no time shift or level matching. These are engineering choices for fault injection with no acoustic calibration.
+
+| Check | Required result |
+| --- | --- |
+| Valid packets | Assemble 48 or 96 frame DSP calls. Protect 1–4,096 interleaved render frames at a time. Repartition across calls and repeat on fresh routes. Preserve every bit within ±0.125 FS, including signed zero, until a trip. No added frames or cross-channel gain. |
+| Isolated peaks and gain steps | Clip finite excursions independently to ±0.125 FS, including post-DSP peaks above 1 FS. Count changed samples in successful protection calls. Reject capture outside ±1 FS. |
+| Sustained level | For each channel start at zero, add 3 for each magnitude ≥0.125 FS and subtract 1 down to zero otherwise. At 14,400 on either channel, reject the entire current packet on both. Expect a trip on high frame 4,800 for a continuous full-scale input (100 ms). Verify mixed duty and alternating polarity. The trip frame is independent of packet size. Discarded prefixes can differ. |
+| Suppression | Start muted. On invalid input, starvation, overrun, discontinuity, stop, deadline, watchdog or protection failure, latch off and discard pending data. Require positive zero throughout a trusted failed output. Suppress the device submission independently on any known failure. Never write through untrusted spans. A fresh validated session must start silent with no prior marker. |
+| Time and load | Fail at or above a block or service period, 100 ms without progress in either direction or 2 s without leaving priming. Test just below and at cutoffs with a simulated clock. Separately time both unpaced [M2 fixtures](M2.md#build-and-verify-without-audio) with the protection stage included in render. Record misses even on failed runs. |
+
+The peak limit retains the M2 sample ceiling. The accumulator catches prolonged limiting even with short gaps, while allowing isolated peaks to decay. Neither detects every feedback pattern, inter-sample peak or excessive downstream gain. Apply the [fault matrix](#fault-matrix) and predeclare independent instrument limits for each physical route. A missing calibration, load, external mute or physical observation leaves the corresponding acceptance blocked.
+
 ## Raspberry Pi bench tests
 
 Use the [M7.5 setup](M7.5.md#bench-setup) and the [engineering targets](#engineering-targets). Record the Pi model, OS and kernel, audio interface, mixer settings, negotiated formats, period and buffer sizes, and power source. Keep the output on an instrumented load throughout.
