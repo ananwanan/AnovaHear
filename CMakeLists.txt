@@ -63,6 +63,13 @@ add_executable(m6_route_test tests/cpp/m6_route.cpp)
 target_link_libraries(m6_route_test PRIVATE m2_stream)
 add_test(NAME m6_route COMMAND m6_route_test)
 
+add_library(m7_mobile STATIC src/m7/mobile.cpp)
+target_include_directories(m7_mobile PUBLIC src/m7)
+target_link_libraries(m7_mobile PUBLIC m2_stream)
+add_executable(m7_test tests/cpp/m7.cpp)
+target_link_libraries(m7_test PRIVATE m7_mobile)
+add_test(NAME m7_mobile COMMAND m7_test)
+
 # Optional wall-clock measurements are separate from deterministic CI checks.
 add_executable(m2_simulate tests/cpp/m2_simulate.cpp)
 target_link_libraries(m2_simulate PRIVATE m2_stream)

@@ -42,6 +42,7 @@ jobs:
           cargo test --release --locked --workspace
           $python = if ($IsWindows) { 'python' } else { 'python3' }
           & $python -B tests/m6_measure_test.py
+          & $python -B tests/m7_power_test.py
           # Rebuild the optional model locally. A successful fallback alone
           # would not prove that the trained artifact can actually be used.
           & $python scripts/m5_train.py target/m5.ahm
@@ -67,3 +68,15 @@ jobs:
           cargo -V
           rustup target add thumbv7em-none-eabihf
           cargo build --locked -p anovahear-core --lib --release --target thumbv7em-none-eabihf
+
+  ios:
+    name: iOS bench app and simulator
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build the unsigned device app and simulator app
+        run: |
+          bash mobile/ios/build.sh
+          bash mobile/ios/build.sh iphonesimulator
+      - name: Check permission denial and companion UI on a simulator
+        run: bash mobile/ios/smoke.sh
