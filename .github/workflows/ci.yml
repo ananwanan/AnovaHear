@@ -42,6 +42,7 @@ jobs:
           cargo test --release --locked --workspace
           $python = if ($IsWindows) { 'python' } else { 'python3' }
           & $python -B tests/m6_measure_test.py
+          & $python -B tests/m7_power_test.py
           # Rebuild the optional model locally. A successful fallback alone
           # would not prove that the trained artifact can actually be used.
           & $python scripts/m5_train.py target/m5.ahm
@@ -67,3 +68,66 @@ jobs:
           cargo -V
           rustup target add thumbv7em-none-eabihf
           cargo build --locked -p anovahear-core --lib --release --target thumbv7em-none-eabihf
+
+  android:
+    name: Android bench APK and emulator
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Locate the Android SDK on the runner
+        run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Test device selection and build the debug APK
+        run: |
+          rustup target add aarch64-linux-android
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
+          python3 -B mobile/android/build.py
+      - name: Check permission denial and companion UI on a fresh emulator
+        timeout-minutes: 12
+        run: |
+          rustup target add x86_64-linux-android
+          python3 -B mobile/android/build.py --emulator
+          image="system-images;android-35;google_apis;x86_64"
+          sdkmanager "emulator" "$image"
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          # The SDK manager and emulator can use different default AVD roots.
+          export ANDROID_USER_HOME="$RUNNER_TEMP/m7-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n m7 -k "$image" -d pixel_6 -p "$ANDROID_AVD_HOME/m7.avd"
+          test -s "$ANDROID_AVD_HOME/m7.avd/config.ini"
+          if [ ! -s "$ANDROID_AVD_HOME/m7.ini" ]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/m7.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/m7.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x m7
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd m7 -no-window -no-audio -no-snapshot \
+            -no-boot-anim -gpu software -no-metrics -port 5554 -partition-size 2048 \
+            > "$RUNNER_TEMP/m7-emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'adb -s emulator-5554 emu kill || true' EXIT
+          for attempt in {1..90}; do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              tail -60 "$RUNNER_TEMP/m7-emulator.log"
+              exit 1
+            fi
+            if adb -s emulator-5554 get-state 2>/dev/null | grep -qx device; then
+              break
+            fi
+            sleep 2
+          done
+          python3 -B tests/m7_android_smoke.py
+
+  ios:
+    name: iOS bench app and simulator
+    runs-on: macos-26-intel
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build the unsigned device app and simulator app
+        run: |
+          bash mobile/ios/build.sh
+          bash mobile/ios/build.sh iphonesimulator
+      - name: Check permission denial and companion UI on a simulator
+        run: bash mobile/ios/smoke.sh
