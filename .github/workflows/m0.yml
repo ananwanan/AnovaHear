@@ -1,0 +1,57 @@
+name: M0
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUSTUP_TOOLCHAIN: stable
+
+jobs:
+  host:
+    name: Host (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Rust tests and C++17 Release integration
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($IsWindows) {
+            . ./scripts/Enter-Msvc.ps1
+          } else {
+            g++ --version
+          }
+          rustc -Vv
+          cargo -V
+          cmake --version
+          ninja --version
+          rustup component add rustfmt clippy
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+          cargo build --release --locked -p anovahear-ffi
+          cmake -S . -B build/m0 -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/m0 --config Release
+          ctest --test-dir build/m0 -C Release --output-on-failure --no-tests=error
+
+  arm:
+    name: Cortex-M core compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Compile the portable library only
+        run: |
+          rustc -Vv
+          cargo -V
+          rustup target add thumbv7em-none-eabihf
+          cargo build --locked -p anovahear-core --lib --release --target thumbv7em-none-eabihf

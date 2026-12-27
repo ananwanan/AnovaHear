@@ -1,0 +1,11 @@
+[package]
+name = "anovahear-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+anovahear-core = { path = "../anovahear-core" }
