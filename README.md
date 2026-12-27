@@ -37,7 +37,7 @@ See the [full reproduction steps](docs/M0.md#clean-checkout) for prerequisites, 
 - **[Standalone Raspberry Pi prototype](docs/M7.5.md).** Measure wired audio delay and test fault recovery on ARM Linux without a phone or PC.
 - **Pocket processor.** Run the essential audio path locally on an embedded device with wired output. Keep the phone optional for everyday operation.
 
-Future audio and hardware adapters will use the same portable Rust core. One early experiment will compare a microphone near the speaker with one near the listener. Later experiments will measure the additional value of frequency lowering and noise reduction.
+Future audio and hardware adapters will use the same portable Rust core. One early experiment will compare a microphone near the speaker with one near the listener. [Frequency lowering](docs/M4-REPORT.md) stays offline because it can cancel nearby cues and its delay exceeds the wired targets. Noise reduction remains a separate experiment.
 
 ## Start here
 
@@ -49,7 +49,7 @@ Future audio and hardware adapters will use the same portable Rust core. One ear
 | Inspect a WAV and reproduce a known spectral peak | [M1 offline lab](docs/M1.md) |
 | Build the Windows CLI and reproduce a timing trace | [M2 streaming](docs/M2.md) and [measurement protocol](docs/M2-MEASURE.md) |
 | Measure filter delay, gain, attack, release and overshoot | [M3 experiments](docs/M3.md) and [validation record](docs/M3-REPORT.md) |
-| Compare frequency lowering, collisions and lower bands | [M4 experiments](docs/M4.md) and [synthetic Mandarin fixtures](docs/M4-FIXTURES.md) |
+| Compare frequency lowering, collisions and lower bands | [M4 experiments](docs/M4.md), [synthetic Mandarin fixtures](docs/M4-FIXTURES.md) and [validation record](docs/M4-REPORT.md) |
 | Trace a block from capture to output | [Architecture](docs/ARCHITECTURE.md) |
 | Design a comparison or review a safety claim | [Validation and safety](docs/VALIDATION.md) |
 | Work with an AI coding assistant | [Agent instructions](AGENTS.md) and [skills](SKILLS.md) |
