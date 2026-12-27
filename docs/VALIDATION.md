@@ -59,6 +59,29 @@ Frozen on 2026-12-27 before the first candidate measurement. Compare immediate b
 
 The low-band tolerance allows FFT rounding below half a PCM16 code. A stationary peak has one analysis bin of allowance for mapping and inspection quantization. The sweep allowance includes motion across the window and changing peak assignment. The dB flags are engineering comparisons only. Keep the stage disabled by default if a regression appears, a numerical gate fails or processing delay exhausts the wired budget. A documented negative result can resolve this comparison. Measure host call times and memory separately. No spectral test establishes intelligibility or benefit.
 
+## M5 numerical protocol
+
+Frozen on 2026-12-27 before candidate measurements. Can a learned gain using short-term spectral information reduce error against a clean target beyond a fixed noise-power rule, especially with a second voice? How much changes just by moving a simulated microphone? Use only generated signals at 48 kHz. Keep the C ABI and live routes on bypass.
+
+Use the [M4 reference inputs](M4-FIXTURES.md#reference-inputs) for evaluation only. Pad the mono sequence with 0.5 s of silence at each end. Use the ten individual syllables in reverse file order (vowel last after the nine reversed initials), played through linear interpolation at 1.25 times their original rate and repeated to length, as the competing voice. This models a change of pitch and timing using one synthesizer. Mix either no interference, stationary uniform noise (NumPy PCG64 seed 5), or the competing voice. Reuse the same sources and timing throughout.
+
+| Simulated placement | Target RMS over unpadded sequence | Noise RMS | Competing voice RMS |
+| --- | ---: | ---: | ---: |
+| Listener | 1/32 FS | 1/64 FS | 1/32 FS |
+| Close to target | 1/8 FS | 1/64 FS | 1/64 FS |
+
+These fixed linear transfers model direct sound only. Preserve gain differences. Round each scaled stem to PCM16 separately, sum exactly and reject overflow. Use the clean stem at that placement as the reference. Compare placements at fixed processing, then algorithms on byte-identical mixtures. No playback, output normalization or time shift. For each mixture repeat bypass, deterministic suppression, model and unavailable-model fallback at both 48 and 96 frames per call.
+
+| Check | Method and requirement |
+| --- | --- |
+| Alignment and continuity | No sample displacement. Impulses around 48/96 boundaries retain a unique peak at lag zero. Account separately for the 48-frame analysis interval. Bit equality for bypass, partition changes, reset and independent lanes on the same host. No leakage, missing frames or saturation. Reject malformed blocks without consuming state. |
+| Gain | For each channel and 48-frame hop let N = (1/64 FS)² and P = mean square. Baseline gain is max(0.25, 1 − N/max(P,N)). For the optional model use a fitted 4 × 4 gain table indexed by P/N at 1, 2, 8 and within-hop first-difference energy divided by signal energy at 0.125, 0.75, 1.5. Equality enters the higher bin. Both start at unity, move halfway to each estimate per hop and interpolate linearly over its 48 samples. Compare against binary64 calculations away from bin edges within 0.000002 FS to allow binary32 accumulation. No amplification. Require at least 6 dB steady attenuation of a 1/64 FS constant by the baseline after 20 hops. |
+| Removal | Missing, unreadable or malformed optional weights must select the baseline. Require identical output to a continuous baseline from the first call after model removal, including warmed state. No file access on the processing path. |
+| Quality | Report 10 log10 of full-file clean energy divided by squared error energy, higher is better. Mark exact matches separately. Report RMS and peak in FS, suppression over both interference-only flanks, and quiet RMS and high-band power changes (≥3000 Hz, [M4 Hann analysis](#m4-numerical-protocol)). Flag losses over 1 dB in either quiet measure and any reduction in error ratio versus bypass. |
+| Decision | Require at least 1 dB improvement over the baseline in both competing-voice mixtures to justify the model, with no regression in noise or quiet. These are engineering flags, not perceptual thresholds. Keep bypass as default on any regression. Record a negative result and fallback even if neither processor is retained for live use. |
+
+Report host execution times, misses, state and buffering apart from sample lag. Neither synthetic placement nor an unpaced timer provides physical evidence for M2.
+
 ## Raspberry Pi bench tests
 
 Use the [M7.5 setup](M7.5.md#bench-setup) and the [engineering targets](#engineering-targets). Record the Pi model, OS and kernel, audio interface, mixer settings, negotiated formats, period and buffer sizes, and power source. Keep the output on an instrumented load throughout.
