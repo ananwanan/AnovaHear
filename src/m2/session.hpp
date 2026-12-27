@@ -33,6 +33,9 @@ class Session {
 public:
     Session(Route route, Port& port, Bridge::Clock clock, const std::atomic<bool>& cancel);
     bool start() noexcept;
+    // Upper bound for the next event wait in whole milliseconds, rounded
+    // up. Zero latches timeout before any more endpoint work.
+    unsigned wait_ms() noexcept;
     bool service(bool capture) noexcept;
     void fail(Side side, Fault reason, Port::Error error = 0) noexcept;
     void stop() noexcept;
@@ -41,6 +44,9 @@ public:
     const Trace& trace() const noexcept { return trace_; }
 
 private:
+    std::uint64_t remaining_ns(std::uint64_t now) const noexcept;
+    Side stalled_side(std::uint64_t now) const noexcept;
+    void check_progress(std::uint64_t now) noexcept;
     void capture(Event& event) noexcept;
     void render(Event& event, std::uint64_t start) noexcept;
     void record(Event& event) noexcept;

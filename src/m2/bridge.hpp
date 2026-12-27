@@ -11,7 +11,7 @@ namespace m2 {
 enum class State { muted, priming, running, fault };
 enum class Fault {
     none, config, invalid, dsp, overflow, overrun, underrun, discontinuity, deadline, device,
-    timeout, trace
+    timeout, trace, protection, overload
 };
 
 const char* name(State state) noexcept;
@@ -22,9 +22,8 @@ const char* name(Fault fault) noexcept;
 // and valid for the session. Returning false from the observer stops the run.
 class Bridge final {
 public:
-    static constexpr unsigned max_packet = 4096;
+    static constexpr unsigned max_packet = AH_MAX_RENDER_FRAMES;
     static constexpr unsigned capacity = 16384;
-    static constexpr float ceiling = 0.125f;
     using Observer = bool (*)(void* context, std::uint64_t elapsed_ns) noexcept;
     using Clock = std::uint64_t (*)() noexcept;
 
@@ -50,7 +49,8 @@ public:
     Fault fault() const noexcept { return fault_; }
     unsigned queued() const noexcept { return queued_; } // Processed frames only.
     std::uint64_t blocks() const noexcept { return blocks_; } // ABI calls attempted.
-    std::uint64_t limited() const noexcept { return limited_; } // Samples clamped at render.
+    std::uint64_t limited() const noexcept { return limited_; } // Successful guard calls only.
+    std::uint64_t protected_frames() const noexcept { return protected_frames_; }
 
 private:
     bool fail(Fault reason) noexcept;
@@ -63,6 +63,7 @@ private:
     const Observer on_block_;
     const Clock now_ns_;
     ah_stream* stream_ = nullptr;
+    ah_protection* protection_ = nullptr;
     State state_ = State::muted;
     Fault fault_ = Fault::none;
     bool stopped_ = false;
@@ -74,6 +75,7 @@ private:
     unsigned queued_ = 0;
     std::uint64_t blocks_ = 0;
     std::uint64_t limited_ = 0;
+    std::uint64_t protected_frames_ = 0;
 };
 
 } // namespace m2

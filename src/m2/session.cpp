@@ -1,5 +1,6 @@
 #include "session.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <limits>
 #include <stdexcept>
@@ -10,6 +11,7 @@ namespace {
 // WASAPI packet flag values, checked against the SDK in the adapter.
 constexpr unsigned discontinuity = 1, silent = 2, timestamp_error = 4;
 constexpr std::uint64_t watchdog_ns = 100'000'000;
+constexpr std::uint64_t priming_ns = 2'000'000'000;
 static_assert(sizeof(float) == 4 && std::numeric_limits<float>::is_iec559);
 static_assert(std::atomic<bool>::is_always_lock_free);
 
@@ -24,11 +26,52 @@ Session::Session(Route route, Port& port, Bridge::Clock clock, const std::atomic
 }
 
 bool Session::start() noexcept {
-    if (cancel_.load() || !bridge_.arm()) {
+    if (cancel_.load()) {
+        stop();
+        return false;
+    }
+    if (!bridge_.arm()) {
         return false;
     }
     origin_ = last_capture_ = last_render_ = now_();
     return true;
+}
+
+std::uint64_t Session::remaining_ns(std::uint64_t now) const noexcept {
+    // Empty wakes never feed the watchdog. Unsigned elapsed time also
+    // rejects a clock rollback behind the last progress in either direction.
+    const auto idle = std::max(now - last_capture_, now - last_render_);
+    if (idle >= watchdog_ns || (!running_ && now - origin_ >= priming_ns)) {
+        return 0;
+    }
+    const auto left = watchdog_ns - idle;
+    return running_ ? left : std::min(left, priming_ns - (now - origin_));
+}
+
+Side Session::stalled_side(std::uint64_t now) const noexcept {
+    const bool capture = now - last_capture_ >= watchdog_ns;
+    const bool render = now - last_render_ >= watchdog_ns;
+    return capture == render ? Side::duplex : capture ? Side::capture : Side::render;
+}
+
+void Session::check_progress(std::uint64_t now) noexcept {
+    if (bridge_.fault() == Fault::none && !remaining_ns(now)) {
+        bridge_.mute(Fault::timeout);
+        // The direction that stalled can differ from the current callback.
+        trace_.watchdog_expired(stalled_side(now));
+    }
+}
+
+unsigned Session::wait_ms() noexcept {
+    if (bridge_.state() == State::fault || bridge_.state() == State::muted) {
+        return 0;
+    }
+    const auto now = now_();
+    const auto remaining = remaining_ns(now);
+    if (!remaining) {
+        fail(stalled_side(now), Fault::timeout);
+    }
+    return static_cast<unsigned>((remaining + 999'999) / 1'000'000);
 }
 
 void Session::stop() noexcept {
@@ -141,15 +184,35 @@ void Session::render(Event& event, std::uint64_t start) noexcept {
     } else if (bridge_.render(scratch_.data(), event.frames)) {
         std::memcpy(data, scratch_.data(), event.frames * route_.channels * sizeof(float));
     }
-    if (now_() - start >= route_.render_period_ns) {
-        bridge_.mute(Fault::deadline);
+    // A positive padding snapshot can cover less than a full engine
+    // period. Charge the entire wake against that nominal margin.
+    const auto check_margin = [&](std::uint64_t now) {
+        const auto elapsed = now - start;
+        if (elapsed >= route_.render_period_ns) {
+            bridge_.mute(Fault::deadline);
+        } else if (running_ && elapsed >= event.padding * 1'000'000'000ULL / 48000) {
+            bridge_.mute(Fault::underrun);
+        } else {
+            check_progress(now);
+        }
+    };
+    check_margin(now_());
+    if (cancel_.load()) {
+        stop();
     }
-    const bool silence = cancel_.load() || bridge_.state() != State::running;
+    const bool silence = bridge_.state() != State::running;
+    if (silence && data) {
+        // The port lent exactly this byte span until release. Clear even
+        // an already staged packet and also request endpoint silence.
+        std::memset(data, 0, event.frames * route_.channels * sizeof(float));
+    }
     event.flags = silence ? silent : 0;
     if (ok(event, port_.release_output(event.frames, silence))) {
         submitted_ += event.frames;
-        if (!silence && !running_) {
-            running_since_ = now_();
+        const auto released = now_();
+        check_margin(released); // Cannot retract a late release.
+        if (!silence && !running_ && bridge_.fault() == Fault::none) {
+            running_since_ = released;
             running_ = true;
         }
     }
@@ -164,9 +227,12 @@ bool Session::service(bool input) noexcept {
         return false;
     }
     const auto start = now_();
-    if (start - last_capture_ >= watchdog_ns || start - last_render_ >= watchdog_ns) {
-        fail(last_capture_ == last_render_ ? Side::duplex
-             : last_capture_ < last_render_ ? Side::capture : Side::render, Fault::timeout);
+    if (!remaining_ns(start)) {
+        fail(stalled_side(start), Fault::timeout);
+        return false;
+    }
+    if (!trace_.can_record()) {
+        fail(input ? Side::capture : Side::render, Fault::trace);
         return false;
     }
     Event event{};
@@ -177,12 +243,15 @@ bool Session::service(bool input) noexcept {
     } else {
         render(event, start);
     }
-    if (event.frames) {
-        (input ? last_capture_ : last_render_) = start;
-    }
-    event.elapsed_ns = now_() - start;
+    const auto end = now_();
+    event.elapsed_ns = end - start;
     if (event.elapsed_ns >= (input ? route_.capture_period_ns : route_.render_period_ns)) {
         bridge_.mute(Fault::deadline);
+    } else {
+        check_progress(end);
+    }
+    if (event.frames) {
+        (input ? last_capture_ : last_render_) = start;
     }
     if (cancel_.load()) {
         stop();

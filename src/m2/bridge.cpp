@@ -46,6 +46,8 @@ const char* name(Fault fault) noexcept {
     case Fault::device: return "device";
     case Fault::timeout: return "timeout";
     case Fault::trace: return "trace";
+    case Fault::protection: return "protection";
+    case Fault::overload: return "overload";
     }
     return "unknown";
 }
@@ -65,16 +67,26 @@ Bridge::Bridge(unsigned channels, unsigned block_frames, unsigned prefill_frames
         return;
     }
     stream_ = created.stream;
+    const auto guard = ah_protection_create(48000, channels);
+    if (guard.status != AH_OK || !guard.protection) {
+        mute(Fault::protection);
+        return;
+    }
+    protection_ = guard.protection;
 }
 
 Bridge::~Bridge() noexcept {
-    // This non-copyable owner outlives all serialized calls to the handle.
+    // This non-copyable owner outlives all serialized calls to both handles.
+    ah_protection_destroy(protection_);
     ah_destroy(stream_);
 }
 
 bool Bridge::arm() noexcept {
-    if (stopped_ || state_ != State::muted) {
+    if (stopped_) {
         return false;
+    }
+    if (ah_protection_arm(protection_) != AH_OK) {
+        return fail(Fault::protection);
     }
     state_ = State::priming;
     return true;
@@ -87,7 +99,10 @@ void Bridge::mute(Fault reason) noexcept {
     stopped_ = true;
     state_ = State::muted;
     pending_ = head_ = queued_ = 0;
-    // The same owner still holds the exclusive live handle, if created.
+    // Neither reset nor a second arm may reopen this route.
+    if (protection_ && ah_protection_mute(protection_) != AH_OK && reason == Fault::none) {
+        reason = Fault::protection;
+    }
     if (stream_ && ah_reset(stream_) != AH_OK && reason == Fault::none) {
         reason = Fault::dsp;
     }
@@ -177,17 +192,25 @@ bool Bridge::render(float* data, std::size_t frames) noexcept {
         }
         state_ = State::running;
     }
-    // This last ceiling applies to every mode, including reference bypass.
+    // Stage the complete packet before lending it to the final guard. No
+    // partial output may escape on a late fault, including across FIFO wrap.
     for (std::size_t i = 0; i < frames; ++i) {
         for (unsigned c = 0; c < channels_; ++c) {
-            const float sample = fifo_[head_ * channels_ + c];
-            const float limited = std::clamp(sample, -ceiling, ceiling);
-            data[i * channels_ + c] = limited;
-            limited_ += (limited != sample);
+            data[i * channels_ + c] = fifo_[head_ * channels_ + c];
         }
         head_ = (head_ + 1) % capacity;
     }
     queued_ -= static_cast<unsigned>(frames);
+    // The initialized, exclusive packet spans at most 8192 aligned floats.
+    // It is disjoint from the live guard and is borrowed only for this call.
+    const auto result = ah_protection_process(protection_, static_cast<unsigned>(frames),
+                                               data, frames * channels_);
+    if (result.status != AH_OK) {
+        std::fill_n(data, frames * channels_, 0.0f);
+        return fail(result.status == AH_OVERLOAD ? Fault::overload : Fault::protection);
+    }
+    limited_ += result.limited;
+    protected_frames_ += frames;
     return true;
 }
 

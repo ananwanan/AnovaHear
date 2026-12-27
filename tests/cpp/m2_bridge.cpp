@@ -46,7 +46,7 @@ void sustained(unsigned channels, unsigned block) {
     CHECK(bridge.state() == State::muted && bridge.fault() == Fault::none);
     CHECK(!bridge.capture(nullptr, 48, true));
     silent_render(bridge, false, channels, 48);
-    CHECK(bridge.arm() && !bridge.arm());
+    CHECK(bridge.arm());
     std::array<float, 960 * 2> source{}, out{};
     std::uint32_t seed = 0x41480002u;
     for (unsigned batch = 0; batch < 90'000; ++batch) {

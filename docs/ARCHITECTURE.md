@@ -11,8 +11,10 @@ flowchart TD
     A["File or capture adapter"] --> B["Format and channel checks"]
     B --> C["Input selection"]
     C --> D["Reference or candidate DSP"]
-    D --> E["Output protection"]
-    E --> F["File or bench load"]
+    D --> L["Offline file"]
+    D --> E["Render packet protection"]
+    E --> F["Endpoint and independent bench interlock"]
+    F --> K["Isolated load"]
     B --> G["Bounded copy"]
     G --> H["Meters or local captions"]
     I["Controls"] --> J["Validate settings"]
@@ -20,7 +22,9 @@ flowchart TD
     I -->|Mute| E
 ```
 
-The reference path preserves the input for comparison. The [M3 filter bank](M3.md), [M4 frequency compressor](M4.md) and [M5 noise suppressor](M5.md) are separate opt-in Rust processors for offline experiments. None feeds the C ABI or the Windows stream. M5 accepts an optional gain table prepared by the host and maintains its deterministic fallback on every hop. All physical output routes, including algorithm bypass, share the final protection stage. Before M6, live experiments use isolated instruments with no listener connected. Mute takes priority over every mode. A stalled display, recorder or caption worker may lose updates but must never stall audio.
+The reference path preserves the input for comparison. The [M3 filter bank](M3.md), [M4 frequency compressor](M4.md) and [M5 noise suppressor](M5.md) are separate opt-in Rust processors for offline experiments. None feeds the C ABI or the Windows stream. M5 accepts an optional gain table prepared by the host and maintains its deterministic fallback on every hop.
+
+Every physical route, including bypass, must place [M6 protection](M6.md) after the last application gain. On Windows one exclusive guard spans the entire session. The bridge protects complete packets after FIFO assembly and before endpoint release. The M0 copy and offline file comparison retain the raw reference. Use independent protection on an isolated load with no listener. Mute takes priority over every mode. A stalled display, recorder or caption worker may lose updates but must never stall audio.
 
 ## Ownership
 

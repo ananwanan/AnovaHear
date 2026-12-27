@@ -55,6 +55,14 @@ foreach(test IN ITEMS bridge session trace)
     add_test(NAME m2_${test} COMMAND m2_${test}_test)
 endforeach()
 
+add_executable(m6_abi_test tests/cpp/m6_abi.cpp)
+target_link_libraries(m6_abi_test PRIVATE anovahear_abi)
+add_test(NAME m6_abi COMMAND m6_abi_test)
+
+add_executable(m6_route_test tests/cpp/m6_route.cpp)
+target_link_libraries(m6_route_test PRIVATE m2_stream)
+add_test(NAME m6_route COMMAND m6_route_test)
+
 # Optional wall-clock measurements are separate from deterministic CI checks.
 add_executable(m2_simulate tests/cpp/m2_simulate.cpp)
 target_link_libraries(m2_simulate PRIVATE m2_stream)

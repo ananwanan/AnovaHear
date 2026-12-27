@@ -12,7 +12,7 @@ This register owns milestone status. Dates depend on evidence from the preceding
 | [M3](#m3-filter-bank-and-compression) | Filter bank and compression | Complete |
 | [M4](#m4-frequency-lowering) | Frequency lowering | Complete |
 | [M5](#m5-speech-enhancement) | Speech enhancement | Complete |
-| [M6](#m6-output-protection) | Output protection | Planned |
+| [M6](#m6-output-protection) | Output protection | Blocked |
 | [M7](#m7-mobile-experiments) | Mobile experiments | Planned |
 | [M7.5](#m75-standalone-raspberry-pi-prototype) | Standalone Raspberry Pi prototype | Planned |
 | [M8](#m8-embedded-port) | Embedded port | Planned |
@@ -76,6 +76,8 @@ Compare a deterministic noise-reduction baseline against optional model-based pr
 Integrate digital fault handling, output limits, hard mute, watchdog recovery and an independent hardware protection strategy on a reference bench route. Review the [fault matrix](VALIDATION.md#fault-matrix).
 
 **Exit when** all listed faults have recorded results on the applicable reference path, including bypass. Document calibrated output measurements, equipment and unresolved hazards. Carry forward every route-specific check when hardware changes. This milestone grants no clearance for listening tests.
+
+**2026-12-27.** The [final render guard](M6.md) and [device-free fault checks](M6-REPORT.md#acceptance-evidence) passed at `ce4c874`, including bypass, overload, latched mute and watchdog recovery. The [Windows, Ubuntu and Cortex-M jobs](https://github.com/ananwanan/AnovaHear/actions/runs/52129560541) passed. No isolated calibrated route was confirmed. Verify the independent limit and hard mute on an instrumented load with the host disconnected first. [Calibrated output, physical fault response, power loss, brownout and restart](M6-REPORT.md#physical-acceptance) remain unverified. Repeat the [route checks](M6.md#route-changes) after hardware or policy changes.
 
 ## M7 Mobile experiments
 

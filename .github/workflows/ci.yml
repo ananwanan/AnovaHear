@@ -21,7 +21,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
-      - name: Rust workspace, offline lab, C++17 integration and device-free streaming tests
+      - name: Rust workspace, offline lab, C++17 integration and device-free output protection
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -39,10 +39,11 @@ jobs:
           cargo fmt --all -- --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked
-          cargo test --release --locked -p anovahear-core -p anovahear-lab
+          cargo test --release --locked --workspace
+          $python = if ($IsWindows) { 'python' } else { 'python3' }
+          & $python -B tests/m6_measure_test.py
           # Rebuild the optional model locally. A successful fallback alone
           # would not prove that the trained artifact can actually be used.
-          $python = if ($IsWindows) { 'python' } else { 'python3' }
           & $python scripts/m5_train.py target/m5.ahm
           cargo run --quiet --release --locked -p anovahear-lab -- tone target/m5-tone.wav
           cargo run --quiet --release --locked -p anovahear-lab -- run target/m5-tone.wav target/m5-model --source generated --mode model --model-file target/m5.ahm

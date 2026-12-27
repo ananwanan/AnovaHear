@@ -1,5 +1,7 @@
-//! Host C ABI for the portable reference path. See include/anovahear.h.
+//! Host C ABI for portable bypass and output protection. See include/anovahear.h.
 //! All exports use non-unwinding C linkage. A panic would abort the process.
+
+mod protection;
 
 use anovahear_core::{Error, MAX_SAMPLES, Stream};
 use std::{ops::Range, ptr, slice};

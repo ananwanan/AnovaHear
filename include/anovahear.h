@@ -12,7 +12,8 @@ extern "C" {
  * Each status field is uint32_t. No exceptions unwind through this API. */
 enum {
     AH_ABI_VERSION = 1,
-    AH_MAX_SAMPLES = 192
+    AH_MAX_SAMPLES = 192,
+    AH_MAX_RENDER_FRAMES = 4096
 };
 
 enum {
@@ -26,7 +27,9 @@ enum {
     AH_INVALID_SAMPLE = 7,
     AH_NULL_POINTER = 8,
     AH_MISALIGNED = 9,
-    AH_OVERLAP = 10
+    AH_OVERLAP = 10,
+    AH_MUTED = 11,
+    AH_OVERLOAD = 12
 };
 
 typedef struct ah_stream ah_stream;
@@ -72,6 +75,51 @@ uint32_t ah_reset(ah_stream *stream);
 
 /* Release once off the audio thread. NULL is a no-op. */
 void ah_destroy(ah_stream *stream);
+
+/* Final output protection is separate from ah_process and its bypass ABI.
+ * One exclusive, serialized owner per route. A non-null, aligned handle
+ * must always be a live result of ah_protection_create, even on errors. */
+typedef struct ah_protection ah_protection;
+typedef struct {
+    uint32_t status;
+    ah_protection *protection;
+} ah_protection_create_result;
+typedef struct {
+    uint32_t status;
+    uint32_t limited;
+} ah_protection_result;
+
+/* Allocate off the audio thread. Same format checks as ah_create.
+ * Starts muted. On failure protection is NULL. */
+ah_protection_create_result ah_protection_create(uint32_t sample_rate, uint32_t channels);
+
+/* Arm once after route validation. Repeated arm latches mute and returns
+ * AH_MUTED. Explicit mute is terminal and idempotent. Both return AH_OK on
+ * success or a pointer error for a null or misaligned handle. */
+uint32_t ah_protection_arm(ah_protection *protection);
+uint32_t ah_protection_mute(ah_protection *protection);
+
+/* Protect a complete render packet in place after all gain, even on bypass.
+ * Supply 1..AH_MAX_RENDER_FRAMES frames and exactly frames * channels
+ * initialized, exclusive, contiguous floats in ah_process channel order.
+ * The array must be naturally aligned, live throughout the call and disjoint
+ * from the handle. No array pointer is retained. Finite post-DSP values may
+ * exceed 1 FS. AH_OK limits to +/-0.125 FS and counts changed samples in
+ * limited. Non-finite samples are rejected (AH_INVALID_SAMPLE). Sustained
+ * overload in either channel trips both (AH_OVERLOAD). A valid pre-arm
+ * packet returns AH_MUTED and leaves the first arm available.
+ *
+ * On any error suppress device output independently. limited is zero.
+ * Never access the array through a null, misaligned, wrapping, overlapping
+ * or oversized (> 2 * AH_MAX_RENDER_FRAMES samples) span. Otherwise clear
+ * all samples_len floats to +0.0 on failure, including AH_MUTED. A valid
+ * handle latches mute on malformed packets or overload. Only a fresh
+ * validated route and new handle allow recovery. */
+ah_protection_result ah_protection_process(ah_protection *protection, uint32_t frames,
+                                          float *samples, size_t samples_len);
+
+/* Release once off the audio thread. NULL is a no-op. */
+void ah_protection_destroy(ah_protection *protection);
 
 #ifdef __cplusplus
 }

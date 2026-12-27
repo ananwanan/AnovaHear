@@ -14,6 +14,10 @@ using Time = std::uint64_t;
 constexpr Time ms = 1'000'000;
 constexpr unsigned discontinuity = 1, silent = 2, timestamp_error = 4;
 
+const char* direction_name(Side side) noexcept {
+    return side == Side::duplex ? "duplex" : side == Side::capture ? "capture" : "render";
+}
+
 std::ofstream output(const std::filesystem::path& path) {
     std::ofstream file;
     file.exceptions(std::ios::failbit | std::ios::badbit);
@@ -108,14 +112,14 @@ bool Trace::save(const std::filesystem::path& directory, const char* mode, Time 
         events << "at_ns,direction,elapsed_ns,position,frames,padding,queued,flags,state,fault,error,control\n";
         for (std::size_t i = 0; i < event_count_; ++i) {
             const auto& e = events_[i];
-            const char* direction = e.side == Side::duplex ? "duplex" :
-                                    e.side == Side::capture ? "capture" : "render";
+            const char* direction = direction_name(e.side);
             events << e.at_ns << ',' << direction << ',' << e.elapsed_ns << ',' << e.position
                    << ',' << e.frames << ',' << e.padding << ',' << e.queued << ',' << e.flags
                    << ',' << name(e.state) << ',' << name(e.fault) << ',' << e.error
                    << ',' << e.control << '\n';
             if (!fault_direction && e.fault != Fault::none) {
-                fault_direction = direction;
+                fault_direction = e.fault == Fault::timeout && stalled_
+                                      ? direction_name(*stalled_) : direction;
             }
             if (e.control) {
                 continue;
@@ -162,7 +166,8 @@ bool Trace::save(const std::filesystem::path& directory, const char* mode, Time 
         const bool balanced = bridge.state() == State::muted && !exhausted_ && !cancelled &&
                               requested > silent_render && captured == processed + tail &&
                               processed == requested - silent_render + queued &&
-                              block_count_ == bridge.blocks();
+                              block_count_ == bridge.blocks() &&
+                              bridge.protected_frames() == requested - silent_render;
         out << "mode=" << mode << "\nrate_hz=48000\nchannels=" << route_.channels
             << "\nblock_frames=" << route_.block << "\nrequested_seconds=" << route_.seconds
             << "\nrunning_ns=" << duration_ns << "\ncapture_buffer_frames=" << route_.capture_buffer
@@ -174,6 +179,10 @@ bool Trace::save(const std::filesystem::path& directory, const char* mode, Time 
             << "\ntrace_exhausted=" << exhausted_ << "\ncancelled=" << cancelled
             << "\nstate=" << name(bridge.state())
             << "\nfault=" << name(fault) << "\nfault_direction=" << fault_direction
+            << "\nlatched_faults=" << (fault != Fault::none)
+            << "\nwatchdog_trips=" << (fault == Fault::timeout)
+            << "\noverload_trips=" << (fault == Fault::overload)
+            << "\nprotected_frames=" << bridge.protected_frames()
             << "\ncapture_frames=" << captured << "\nrender_requested_frames=" << requested
             << "\nframe_balance_ok=" << balanced << "\nlast_queue_frames=" << queued
             << "\ncapture_remainder_frames=" << tail

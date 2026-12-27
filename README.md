@@ -4,7 +4,7 @@ AnovaHear is an open research project for making everyday conversation easier to
 
 The [offline audio lab](docs/M1.md) runs 48 kHz mono or stereo PCM16 WAV files through the [portable Rust bypass](docs/M0.md) by default. It also supports [unity reconstruction and two-band compression](docs/M3.md) on generated signals, [nonlinear frequency compression](docs/M4.md) and [speech enhancement](docs/M5.md) on generated or licensed material. It saves a new WAV, a waveform and spectrum plot, numeric data and an experiment manifest. A separate C++17 executable checks bypass through the [C header](include/anovahear.h). Neither path opens an audio device.
 
-The [Windows streaming CLI](docs/M2.md) connects selected WASAPI endpoints through that same core. Start with the [device-free checks](docs/M2.md#build-and-verify-without-audio). Live output requires an isolated bench with independent mute and no listener. The [M2 report](docs/M2-REPORT.md) separates host results from outstanding physical measurements.
+The [Windows streaming CLI](docs/M2.md) connects selected WASAPI endpoints through that same core. Its [final output protection](docs/M6.md) applies in bypass and latches mute on sustained overload or a stalled route. Start with the [device-free checks](docs/M6.md#reproduce-without-devices). Live output requires an isolated bench with independent protection and no listener. The [M2 report](docs/M2-REPORT.md) separates host results from outstanding physical measurements.
 
 ## Quick start
 
@@ -51,6 +51,7 @@ Future audio and hardware adapters will use the same portable Rust core. The [si
 | Measure filter delay, gain, attack, release and overshoot | [M3 experiments](docs/M3.md) and [validation record](docs/M3-REPORT.md) |
 | Compare frequency lowering, collisions and lower bands | [M4 experiments](docs/M4.md), [synthetic Mandarin fixtures](docs/M4-FIXTURES.md) and [validation record](docs/M4-REPORT.md) |
 | Separate microphone placement from noise suppression and test model removal | [M5 experiments](docs/M5.md) and [validation record](docs/M5-REPORT.md) |
+| Check final limits, hard mute, watchdog and recovery | [M6 protection](docs/M6.md), [load measurements](docs/M6-MEASURE.md) and [fault results](docs/M6-REPORT.md) |
 | Trace a block from capture to output | [Architecture](docs/ARCHITECTURE.md) |
 | Design a comparison or review a safety claim | [Validation and safety](docs/VALIDATION.md) |
 | Work with an AI coding assistant | [Agent instructions](AGENTS.md) and [skills](SKILLS.md) |

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <vector>
 
 namespace m2 {
@@ -39,6 +40,8 @@ public:
     // Pass this trace as the Bridge observer context. On false latch a fault
     // instead of silently dropping timing evidence or extending the vectors.
     static bool on_block(void* self, std::uint64_t elapsed_ns) noexcept;
+    bool can_record() const noexcept { return event_count_ < events_.size(); }
+    void watchdog_expired(Side side) noexcept { stalled_ = side; }
     bool record(Event event) noexcept;
     bool save(const std::filesystem::path& new_directory, const char* mode,
               std::uint64_t duration_ns, const Bridge& bridge, bool cancelled = false) const;
@@ -49,6 +52,7 @@ private:
     std::vector<Event> events_;
     std::size_t block_count_ = 0, event_count_ = 0;
     bool exhausted_ = false;
+    std::optional<Side> stalled_;
 };
 
 } // namespace m2
