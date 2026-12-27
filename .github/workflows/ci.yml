@@ -93,8 +93,22 @@ jobs:
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
           echo no | avdmanager create avd -n m7 -k "$image" -d pixel_6
-          "$ANDROID_HOME/emulator/emulator" @m7 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -port 5580 > "$RUNNER_TEMP/m7-emulator.log" 2>&1 &
-          trap 'adb -s emulator-5580 emu kill || true' EXIT
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd m7 -no-window -no-audio -no-snapshot \
+            -no-boot-anim -gpu software -no-metrics -port 5554 -partition-size 2048 \
+            > "$RUNNER_TEMP/m7-emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'adb -s emulator-5554 emu kill || true' EXIT
+          for attempt in {1..90}; do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              tail -60 "$RUNNER_TEMP/m7-emulator.log"
+              exit 1
+            fi
+            if adb -s emulator-5554 get-state 2>/dev/null | grep -qx device; then
+              break
+            fi
+            sleep 2
+          done
           python3 -B tests/m7_android_smoke.py
 
   ios:

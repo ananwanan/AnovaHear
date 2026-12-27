@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 
 
 def adb(*args, timeout=30):
-    return subprocess.check_output(["adb", "-s", "emulator-5580", *args],
+    return subprocess.check_output(["adb", "-s", "emulator-5554", *args],
                                    text=True, timeout=timeout).strip()
 
 
@@ -35,7 +35,7 @@ def tap(label):
 def main():
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise SystemExit("Use the isolated emulator job in the CI workflow")
-    adb("wait-for-device", timeout=180)
+    adb("wait-for-device", timeout=15)
     if adb("emu", "avd", "name").splitlines()[:1] != ["m7"]:
         raise SystemExit("Unexpected emulator")
     for _ in range(150):
