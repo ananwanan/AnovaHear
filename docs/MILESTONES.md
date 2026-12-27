@@ -9,7 +9,7 @@ This register owns milestone status. Dates depend on evidence from the preceding
 | [M0](#m0-portable-audio-foundation) | Portable audio foundation | Complete |
 | [M1](#m1-offline-audio-lab) | Offline audio lab | Complete |
 | [M2](#m2-windows-streaming) | Windows streaming | Blocked |
-| [M3](#m3-filter-bank-and-compression) | Filter bank and compression | Planned |
+| [M3](#m3-filter-bank-and-compression) | Filter bank and compression | Complete |
 | [M4](#m4-frequency-lowering) | Frequency lowering | Planned |
 | [M5](#m5-speech-enhancement) | Speech enhancement | Planned |
 | [M6](#m6-output-protection) | Output protection | Planned |
@@ -52,6 +52,8 @@ Connect capture and render through WASAPI on an isolated bench. Record callback 
 Add a configurable filter bank, per-channel WDRC and a unity reference. Keep configurations synthetic. Freeze numerical tolerances before evaluating a candidate.
 
 **Exit when** sweeps and impulses verify reconstruction, channel isolation and group delay. Level steps verify the steady-state curve, attack, release and overshoot. Publish deviations from the reference.
+
+**2026-12-27.** The [two-band offline processor](M3.md) met the [frozen limits](VALIDATION.md#m3-numerical-protocol) at `8f1dba2`. The [validation record](M3-REPORT.md#acceptance-evidence) reports 32 frames of unity delay, zero channel leakage, a maximum aligned sweep error of 5.96 × 10⁻⁸ FS and passing low/high compression tests. The [Windows, Ubuntu and Cortex-M jobs](https://github.com/ananwanan/AnovaHear/actions/runs/52114594274) passed. Full-scale impulses exceeded 1 FS with WDRC and [earlier host timing misses](M3-REPORT.md#host-execution-time) remain unexplained. Keep bypass as the default and the candidate offline.
 
 ## M4 Frequency lowering
 
