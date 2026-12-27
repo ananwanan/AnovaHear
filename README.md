@@ -26,7 +26,7 @@ cmake --build build/m0 --config Release
 ctest --test-dir build/m0 -C Release --output-on-failure --no-tests=error
 ```
 
-See the [full reproduction steps](docs/M0.md#clean-checkout) for prerequisites, lint and the Cortex-M compile check. The [M0 report](docs/M0-REPORT.md) records the original integration checks.
+See the [full reproduction steps](docs/M0.md#clean-checkout) for prerequisites, lint and the Cortex-M compile check. The [M0 report](docs/M0-REPORT.md) records the original integration checks. The [M1 report](docs/M1-REPORT.md) covers WAV round trips, invalid inputs and spectral accuracy.
 
 ## What we plan to build
 

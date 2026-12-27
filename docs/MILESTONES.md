@@ -7,7 +7,7 @@ This register owns milestone status. Dates depend on evidence from the preceding
 | Stage | Scope | Status |
 | --- | --- | --- |
 | [M0](#m0-portable-audio-foundation) | Portable audio foundation | Complete |
-| [M1](#m1-offline-audio-lab) | Offline audio lab | Planned |
+| [M1](#m1-offline-audio-lab) | Offline audio lab | Complete |
 | [M2](#m2-windows-streaming) | Windows streaming | Planned |
 | [M3](#m3-filter-bank-and-compression) | Filter bank and compression | Planned |
 | [M4](#m4-frequency-lowering) | Frequency lowering | Planned |
@@ -36,6 +36,8 @@ Build the [first Rust and C++17 integration](M0.md). Keep the DSP core independe
 Add WAV input and output, a command-line experiment runner, waveform and spectrum inspection, and a manifest recording format, parameters and input provenance. Start with a documented PCM subset.
 
 **Exit when** supported fixtures round-trip through bypass with the expected sample values and frame counts, including the final partial block. Reject malformed, truncated and unsupported files cleanly. Reproduce a known tone peak with a declared window and tolerance.
+
+**2026-12-27.** The [offline lab](M1.md) met the [acceptance criteria](M1-REPORT.md#acceptance-evidence) at `4b484dd`. Mono and stereo PCM16 samples and lengths matched at both block sizes, invalid files were rejected, and the 1,024-frame periodic Hann analysis found the 1500 Hz tone at bin 32. The [Windows, Linux and Cortex-M jobs](https://github.com/ananwanan/AnovaHear/actions/runs/52108349233) passed. Streaming and physical measurements remain outside this file experiment.
 
 ## M2 Windows streaming
 
