@@ -2,8 +2,9 @@
 
 use crate::{inspect, wav};
 use anovahear_core::{
-    Channel, DELAY_FRAMES, FrequencyCompression, MAX_SAMPLES, Multiband, NFC_DELAY_FRAMES,
-    NFC_HOP_FRAMES, NFC_WINDOW_FRAMES, Stream, Wdrc,
+    Channel, DELAY_FRAMES, ENHANCEMENT_HOP_FRAMES, Enhancer, FrequencyCompression, GainModel,
+    MAX_SAMPLES, Multiband, NFC_DELAY_FRAMES, NFC_HOP_FRAMES, NFC_WINDOW_FRAMES, NOISE_RMS_FS,
+    Stream, Wdrc,
 };
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -12,19 +13,21 @@ use std::fs::{self, File};
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::Path;
 
-pub(crate) struct Settings {
+pub(crate) struct Settings<'a> {
     pub source: &'static str,
-    pub mode: Mode,
+    pub mode: Mode<'a>,
     pub block_frames: u32,
     pub start_frame: u32,
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum Mode {
+pub(crate) enum Mode<'a> {
     Bypass,
     Unity(u32),
     Wdrc(u32),
     Nfc { transition_hz: u32, ratio: f32 },
+    Denoise,
+    Model(Option<&'a Path>),
 }
 
 // Large streams are allocated once on the host, before processing any blocks.
@@ -32,21 +35,49 @@ enum Processor {
     Bypass(Stream),
     Bank(Box<Multiband>),
     Nfc(Box<FrequencyCompression>),
+    Enhance(Enhancer),
 }
 
-impl Mode {
+fn finish_hash(digest: Sha256) -> String {
+    let mut hash = String::with_capacity(64);
+    for byte in digest.finalize() {
+        write!(hash, "{byte:02x}").expect("writing to a String is infallible");
+    }
+    hash
+}
+
+// Only a validated table and its fingerprint survive preparation. Do not
+// copy paths, file contents or OS diagnostics into public-facing messages.
+fn load_model(path: Option<&Path>) -> Result<(GainModel, String), &'static str> {
+    let path = path.ok_or("not_provided")?;
+    if !path.is_file() {
+        return Err("unavailable");
+    }
+    let file = File::open(path).map_err(|_| "unavailable")?;
+    // Permit one extra byte to detect trailing data, even if the file grows.
+    let mut bytes = Vec::with_capacity(GainModel::BYTE_LEN + 1);
+    file.take((GainModel::BYTE_LEN + 1) as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "unavailable")?;
+    let model = GainModel::from_bytes(&bytes).ok_or("invalid")?;
+    Ok((model, finish_hash(Sha256::new().chain_update(bytes))))
+}
+
+impl Mode<'_> {
     fn name(self) -> &'static str {
         match self {
             Self::Bypass => "Bypass",
             Self::Unity(_) => "Unity",
             Self::Wdrc(_) => "WDRC",
             Self::Nfc { .. } => "NFC",
+            Self::Denoise => "Denoise",
+            Self::Model(_) => "Model",
         }
     }
 
     fn delay_frames(self) -> u32 {
         match self {
-            Self::Bypass => 0,
+            Self::Bypass | Self::Denoise | Self::Model(_) => 0,
             Self::Unity(_) | Self::Wdrc(_) => DELAY_FRAMES as u32,
             Self::Nfc { .. } => NFC_DELAY_FRAMES as u32,
         }
@@ -95,6 +126,24 @@ impl Mode {
                 });
                 Ok((Processor::Nfc(Box::new(stream)), parameters))
             }
+            Self::Denoise | Self::Model(_) => {
+                let (model, hash, reason) = match self {
+                    Self::Model(path) => match load_model(path) {
+                        Ok((table, hash)) => (Some(table), Some(hash), None),
+                        Err(reason) => (None, None, Some(reason)),
+                    },
+                    _ => (None, None, None),
+                };
+                let effective = if model.is_some() { "model" } else { "denoise" };
+                let stream = Enhancer::new(48_000, u32::from(channels), model)
+                    .map_err(|_| io::Error::other("core rejected WAV format"))?;
+                let parameters = json!({
+                    "effective_mode": effective, "fallback_reason": reason,
+                    "model_sha256": hash, "hop_frames": ENHANCEMENT_HOP_FRAMES,
+                    "noise_rms_fs": NOISE_RMS_FS,
+                });
+                Ok((Processor::Enhance(stream), parameters))
+            }
         }
     }
 }
@@ -130,7 +179,7 @@ fn process(
     input: &mut impl Read,
     output: &mut impl Write,
     format: wav::Format,
-    settings: &Settings,
+    settings: &Settings<'_>,
     mut processor: Processor,
 ) -> io::Result<Capture> {
     let channels = usize::from(format.channels);
@@ -165,6 +214,7 @@ fn process(
             Processor::Bypass(stream) => stream.process(block, src, dst),
             Processor::Bank(stream) => stream.process(block, src, dst),
             Processor::Nfc(stream) => stream.process(block, src, dst),
+            Processor::Enhance(stream) => stream.process(block, src, dst),
         }
         .map_err(|_| io::Error::other("core processing failed"))?;
         if written != block {
@@ -202,12 +252,8 @@ fn process(
         output.write_all(payload)?;
     }
     output.flush()?;
-    let mut pcm_sha256 = String::with_capacity(64);
-    for byte in digest.finalize() {
-        write!(pcm_sha256, "{byte:02x}").expect("writing to a String is infallible");
-    }
     Ok(Capture {
-        pcm_sha256,
+        pcm_sha256: finish_hash(digest),
         samples,
         blocks,
         saturated_samples,
@@ -221,7 +267,7 @@ fn band_settings(band: Wdrc) -> serde_json::Value {
     })
 }
 
-pub(crate) fn run(input: &Path, dir: &Path, settings: Settings) -> io::Result<()> {
+pub(crate) fn run(input: &Path, dir: &Path, settings: Settings<'_>) -> io::Result<()> {
     if !input.metadata()?.is_file() {
         return Err(crate::invalid("expected a regular WAV file"));
     }
@@ -263,7 +309,7 @@ pub(crate) fn run(input: &Path, dir: &Path, settings: Settings) -> io::Result<()
     processing["block_frames"] = json!(settings.block_frames);
     processing["blocks"] = json!(blocks);
     processing["padding_frames"] = json!(extension - delay);
-    if delay != 0 {
+    if !matches!(settings.mode, Mode::Bypass) {
         processing["flush_frames"] = json!(delay);
         processing["trimmed_delay_frames"] = json!(delay);
         processing["saturated_samples"] = json!(capture.saturated_samples);
@@ -292,9 +338,15 @@ pub(crate) fn run(input: &Path, dir: &Path, settings: Settings) -> io::Result<()
     file.flush()?;
     // A closed diagnostic pipe cannot invalidate the completed artifacts.
     let mut report = io::stdout().lock();
+    let completed = if let Some(reason) = processing["fallback_reason"].as_str() {
+        let _ = writeln!(report, "Using denoise fallback ({reason}).");
+        "Denoise"
+    } else {
+        label
+    };
     let _ = writeln!(
         report,
-        "{label} complete: {} frames, {} channel(s), {blocks} blocks. See inspection.svg and manifest.json.",
+        "{completed} complete: {} frames, {} channel(s), {blocks} blocks. See inspection.svg and manifest.json.",
         format.frames, format.channels
     );
     if capture.saturated_samples > 0 {

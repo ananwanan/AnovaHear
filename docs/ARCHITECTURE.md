@@ -20,7 +20,7 @@ flowchart TD
     I -->|Mute| E
 ```
 
-The reference path preserves the input for comparison. The [M3 filter bank](M3.md) and [M4 frequency compressor](M4.md) are separate opt-in Rust processors for offline experiments. Both keep floating-point headroom and never feed the C ABI or the Windows stream. All physical output routes, including algorithm bypass, share the final protection stage. Before M6, live experiments use isolated instruments with no listener connected. Mute takes priority over every mode. A stalled display, recorder or caption worker may lose updates but must never stall audio.
+The reference path preserves the input for comparison. The [M3 filter bank](M3.md), [M4 frequency compressor](M4.md) and [M5 noise suppressor](M5.md) are separate opt-in Rust processors for offline experiments. None feeds the C ABI or the Windows stream. M5 accepts an optional gain table prepared by the host and maintains its deterministic fallback on every hop. All physical output routes, including algorithm bypass, share the final protection stage. Before M6, live experiments use isolated instruments with no listener connected. Mute takes priority over every mode. A stalled display, recorder or caption worker may lose updates but must never stall audio.
 
 ## Ownership
 

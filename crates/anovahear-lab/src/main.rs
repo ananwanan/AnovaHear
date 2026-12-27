@@ -18,8 +18,8 @@ AnovaHear offline lab (48 kHz mono/stereo PCM16 WAV)
   anovahear-lab tone <new.wav>
   anovahear-lab run <input.wav> <new-directory> --source generated|licensed
                     [--block-frames 48|96] [--start-frame N]
-                    [--mode bypass|unity|wdrc|nfc] [--crossover-hz N]
-                    [--transition-hz N] [--ratio R]
+                    [--mode bypass|unity|wdrc|nfc|denoise|model] [--crossover-hz N]
+                    [--transition-hz N] [--ratio R] [--model-file PATH]
   anovahear-lab probe <new.wav>
   anovahear-lab synthetic <new.wav> <delay-frames> <attenuation-divisor>
   anovahear-lab calibrate <split.wav>
@@ -32,7 +32,9 @@ inspection from frame 0. Use only generated or permitted material.
 unity and wdrc require generated input and accept a crossover in whole Hz
 from 1500 through 10000 (default 3000). nfc applies nonlinear frequency
 compression with a transition in whole Hz from 1500 through 10000 (default
-3000) and a ratio greater than 1 and at most 4 (default 2). Keep output offline.
+3000) and a ratio greater than 1 and at most 4 (default 2).
+denoise applies deterministic noise reduction. model uses a local AHM1 gain
+table and falls back to denoise if absent or invalid. Keep output offline.
 probe writes five mono test bursts. synthetic creates a stereo simulation.
 calibrate, delay and placement analyze simultaneous reference and return captures
 as described in docs/M2-MEASURE.md. Isolated instruments only.";
@@ -47,7 +49,7 @@ fn integer<T: std::str::FromStr>(arg: &OsString) -> io::Result<T> {
         .ok_or_else(|| invalid("expected an integer"))
 }
 
-fn settings(args: &[OsString]) -> io::Result<runner::Settings> {
+fn settings(args: &[OsString]) -> io::Result<runner::Settings<'_>> {
     let mut source = None;
     let mut block = None;
     let mut start = None;
@@ -55,11 +57,21 @@ fn settings(args: &[OsString]) -> io::Result<runner::Settings> {
     let mut crossover = None;
     let mut transition = None;
     let mut ratio = None;
+    let mut model_file = None;
     for pair in args.chunks(2) {
         let value = pair
             .get(1)
-            .and_then(|v| v.to_str())
             .ok_or_else(|| invalid("expected a value after each option"))?;
+        if pair[0] == "--model-file" && model_file.is_none() {
+            if value.is_empty() {
+                return Err(invalid("expected a model file path"));
+            }
+            model_file = Some(Path::new(value));
+            continue;
+        }
+        let value = value
+            .to_str()
+            .ok_or_else(|| invalid("invalid option value"))?;
         match pair[0].to_str() {
             Some("--source") if source.is_none() => {
                 source = Some(match value {
@@ -100,10 +112,14 @@ fn settings(args: &[OsString]) -> io::Result<runner::Settings> {
         }
     }
     let source = source.ok_or_else(|| invalid("declare --source generated or licensed"))?;
-    let mode = match mode.unwrap_or("bypass") {
-        "bypass" | "nfc" if crossover.is_some() => {
-            return Err(invalid("--crossover-hz requires unity or wdrc"));
-        }
+    let mode = mode.unwrap_or("bypass");
+    if model_file.is_some() && mode != "model" {
+        return Err(invalid("--model-file requires model"));
+    }
+    if crossover.is_some() && !matches!(mode, "unity" | "wdrc") {
+        return Err(invalid("--crossover-hz requires unity or wdrc"));
+    }
+    let mode = match mode {
         "nfc" => runner::Mode::Nfc {
             transition_hz: transition.unwrap_or(3000),
             ratio: ratio.unwrap_or(2.0),
@@ -112,12 +128,18 @@ fn settings(args: &[OsString]) -> io::Result<runner::Settings> {
             return Err(invalid("--transition-hz and --ratio require nfc"));
         }
         "bypass" => runner::Mode::Bypass,
+        "denoise" => runner::Mode::Denoise,
+        "model" => runner::Mode::Model(model_file),
         "unity" | "wdrc" if source != "generated" => {
             return Err(invalid("unity and wdrc require generated input"));
         }
         "unity" => runner::Mode::Unity(crossover.unwrap_or(3000)),
         "wdrc" => runner::Mode::Wdrc(crossover.unwrap_or(3000)),
-        _ => return Err(invalid("mode must be bypass, unity, wdrc or nfc")),
+        _ => {
+            return Err(invalid(
+                "mode must be bypass, unity, wdrc, nfc, denoise or model",
+            ));
+        }
     };
     Ok(runner::Settings {
         source,

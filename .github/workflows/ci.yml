@@ -40,6 +40,16 @@ jobs:
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked
           cargo test --release --locked -p anovahear-core -p anovahear-lab
+          # Rebuild the optional model locally. A successful fallback alone
+          # would not prove that the trained artifact can actually be used.
+          $python = if ($IsWindows) { 'python' } else { 'python3' }
+          & $python scripts/m5_train.py target/m5.ahm
+          cargo run --quiet --release --locked -p anovahear-lab -- tone target/m5-tone.wav
+          cargo run --quiet --release --locked -p anovahear-lab -- run target/m5-tone.wav target/m5-model --source generated --mode model --model-file target/m5.ahm
+          $mode = (Get-Content -Raw target/m5-model/manifest.json | ConvertFrom-Json).processing
+          if ($mode.effective_mode -ne 'model' -or $mode.model_sha256 -ne 'a85a9fdc8f56a9c3fed2ceee90cfa78cdbab9761f80a7273bd1ffe75a8944753') {
+            throw 'M5 model reproduction failed'
+          }
           cargo build --release --locked -p anovahear-ffi
           cmake -S . -B build/m0 -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build/m0 --config Release
