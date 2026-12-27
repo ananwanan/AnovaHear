@@ -25,7 +25,7 @@ The microphone comparison addresses one speaker at a time. Following several sim
 | --- | --- | --- |
 | M0–M2 | Windows lab, reproducible files and a measured loopback path | Can a second developer reproduce the baseline, including timing and channel order? |
 | M3–M6 | Switchable processing stages and a tested output protection path | Which changes preserve useful cues and fit the timing budget? Remove or leave off any stage with unresolved regressions. |
-| M7 | Android and iOS experiments | Which routes are reliable enough for audio? A phone can still handle controls and captions when its audio path is too slow. |
+| [M7](M7.md) | Android and iOS experiments | Which routes are reliable enough for audio? A phone can still handle controls and captions when its audio path is too slow. |
 | [M7.5](M7.5.md) | Standalone Raspberry Pi prototype with wired audio | Can the same DSP run locally on ARM Linux? How much delay do the audio interface and buffering add? |
 | M8–M9 | Microcontroller port, microphone comparison and measured power profile | Which processing stages fit the target board's timing, memory and power budgets? |
 | M10–M12 | Battery-powered prototype, smaller PCB and documented evaluation | Decide whether to revise, stop or pursue a separately reviewed product. |

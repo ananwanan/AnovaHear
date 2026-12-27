@@ -60,12 +60,18 @@ Measure any model used in the live signal path against the block deadline and pr
 | Platform | First integration to evaluate |
 | --- | --- |
 | Windows | [C++17 WASAPI CLI](M2.md) with a single wired clock domain and [external loopback measurement](M2-MEASURE.md). |
-| Android | Oboe or AAudio with route-specific timing and interruption tests. |
-| iOS | Audio Unit with explicit audio session, rate and route handling. |
+| Android | [Java activity and C++17 AAudio adapter](M7.md#android) with selected duplex ports and focus handling. |
+| iOS | [UIKit and RemoteIO adapter](M7.md#ios) with explicit audio session, rate and route handling. |
 | [Raspberry Pi (M7.5)](M7.5.md) | C++17 adapter for ALSA capture and playback through one full-duplex USB interface. Rebuild the host C ABI for ARM Linux. |
 | Microcontroller (M8) | I2S or SAI with bounded DMA buffers and an external codec. Check cache coherency and clock drift. Evaluate [CMSIS-DSP](https://arm-software.github.io/CMSIS_6/latest/DSP/index.html) kernels where profiling warrants them. |
 
 Start with one clock domain. If two devices use independent clocks, measure drift, account for any resampling delay and test long runs for buffer overrun or starvation. Bluetooth control and Bluetooth audio are independent decisions.
+
+## Mobile audio adapters
+
+Both apps give one render callback exclusive access to a [mobile session](../src/m7/mobile.hpp). It feeds a bounded capture packet into the existing [M2 bridge](../src/m2/bridge.cpp), which partitions input, calls the Rust reference and protects whole render packets. Only the USB experiment can release a guarded packet. The silent wireless probe routes it into separate application memory. The Windows event loop, filesystem trace and device APIs stay out of the mobile builds.
+
+The control thread prepares ports and state. A stop from the callback, an interruption or an operator latches the first reason atomically. Stop both endpoints before reading the [timing summary](M7.md#read-a-run) and reclaiming storage. Recovery creates a fresh session. Neither keyboard commands nor the synthetic caption view enqueue audio or require changes to the Rust core. A missed OS notification, an already submitted packet and downstream mixing remain physical risks.
 
 ## Linux audio adapter
 

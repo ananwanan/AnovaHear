@@ -6,10 +6,22 @@ cd "$(dirname "$0")/../.."
 python3 - <<'PY'
 import json
 import subprocess
+import time
 
 
-def sim(*args, timeout=90):
-    return subprocess.check_output(["xcrun", "simctl", *args], timeout=timeout, text=True).strip()
+def sim(*args, timeout=120):
+    command = args[0]
+    print(f"Starting simctl {command}", flush=True)
+    start = time.monotonic()
+    try:
+        output = subprocess.check_output(["xcrun", "simctl", *args], timeout=timeout,
+                                         text=True, stderr=subprocess.PIPE)
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"simctl {command} exceeded {timeout} s") from None
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(f"simctl {command} returned {error.returncode}") from None
+    print(f"Completed simctl {command} in {time.monotonic() - start:.1f} s", flush=True)
+    return output.strip()
 
 
 devices = json.loads(sim("list", "devices", "available", "-j"))["devices"]
@@ -22,7 +34,8 @@ runtime, phone = sorted(choices)[-1]
 device = sim("create", "AnovaHear M7 smoke", phone, runtime)
 app = "org.anovahear.bench"
 try:
-    sim("bootstatus", device, "-b", timeout=300)
+    # A cold simulator on a hosted Mac can take several minutes to boot.
+    sim("bootstatus", device, "-b", timeout=600)
     sim("install", device, "build/m7-ios/iphonesimulator/Release-iphonesimulator/AnovaHear.app")
     sim("privacy", device, "revoke", "microphone", app)
     output = sim("launch", "--console", device, app, "--smoke")

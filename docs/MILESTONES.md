@@ -13,7 +13,7 @@ This register owns milestone status. Dates depend on evidence from the preceding
 | [M4](#m4-frequency-lowering) | Frequency lowering | Complete |
 | [M5](#m5-speech-enhancement) | Speech enhancement | Complete |
 | [M6](#m6-output-protection) | Output protection | Blocked |
-| [M7](#m7-mobile-experiments) | Mobile experiments | Planned |
+| [M7](#m7-mobile-experiments) | Mobile experiments | Blocked |
 | [M7.5](#m75-standalone-raspberry-pi-prototype) | Standalone Raspberry Pi prototype | Planned |
 | [M8](#m8-embedded-port) | Embedded port | Planned |
 | [M9](#m9-microphones-and-power) | Microphones and power | Planned |
@@ -84,6 +84,8 @@ Integrate digital fault handling, output limits, hard mute, watchdog recovery an
 Evaluate Android and iOS adapters separately. Compare a wired path with available wireless routes. Explore recent captions and remote controls without making them dependencies of the core.
 
 **Exit when** both platforms have reproducible evidence for the selected devices, including permission denial, interruptions, route changes, timing and power. Mark each route as bench audio, companion only or unsupported, with reasons. Keep untested routes explicitly open.
+
+**2026-12-28.** The [mobile experiments](M7.md) share protected USB bypass and silent wireless probes. The [Android emulator](https://github.com/ananwanan/AnovaHear/actions/runs/52134314853/job/161208202873) and [iOS simulator](https://github.com/ananwanan/AnovaHear/actions/runs/52133947493/job/161207065538) passed permission denial and companion checks. The [validation record](M7-REPORT.md) separates host replay and route decisions from physical acceptance. No phone route was confirmed. Select one phone and duplex accessory per platform and verify independent limiting and mute on an isolated load with the phone disconnected. Permission, interruption, route change, timing and [power](M7-POWER.md) evidence remains open on both phones.
 
 ## M7.5 Standalone Raspberry Pi prototype
 
