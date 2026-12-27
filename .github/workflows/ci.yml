@@ -1,4 +1,4 @@
-name: M0
+name: AnovaHear CI
 
 on:
   push:
@@ -21,7 +21,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
-      - name: Rust tests and C++17 Release integration
+      - name: Rust workspace, offline audio lab and C++17 Release integration
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -39,6 +39,7 @@ jobs:
           cargo fmt --all -- --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked
+          cargo test --release --locked -p anovahear-lab
           cargo build --release --locked -p anovahear-ffi
           cmake -S . -B build/m0 -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build/m0 --config Release
