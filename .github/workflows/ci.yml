@@ -92,7 +92,16 @@ jobs:
           sdkmanager "emulator" "$image"
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
-          echo no | avdmanager create avd -n m7 -k "$image" -d pixel_6
+          # The SDK manager and emulator can use different default AVD roots.
+          export ANDROID_USER_HOME="$RUNNER_TEMP/m7-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n m7 -k "$image" -d pixel_6 -p "$ANDROID_AVD_HOME/m7.avd"
+          test -s "$ANDROID_AVD_HOME/m7.avd/config.ini"
+          if [ ! -s "$ANDROID_AVD_HOME/m7.ini" ]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/m7.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/m7.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x m7
           adb start-server
           "$ANDROID_HOME/emulator/emulator" -avd m7 -no-window -no-audio -no-snapshot \
             -no-boot-anim -gpu software -no-metrics -port 5554 -partition-size 2048 \

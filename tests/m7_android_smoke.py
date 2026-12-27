@@ -13,9 +13,13 @@ def adb(*args, timeout=30):
 
 
 def find(label):
-    # Only inspect UI in memory. Never print, export or store a UI hierarchy.
+    # Keep the dump on the disposable emulator. Never log the UI hierarchy.
     for _ in range(6):
-        xml = adb("exec-out", "uiautomator", "dump", "/dev/tty")
+        path = "/data/local/tmp/m7-ui.xml"
+        if "dumped to" not in adb("shell", "uiautomator", "dump", path):
+            time.sleep(0.5)
+            continue
+        xml = adb("exec-out", "cat", path)
         start = xml.find("<hierarchy")
         end = xml.find("</hierarchy>")
         if 0 <= start < end:
