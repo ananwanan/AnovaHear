@@ -156,8 +156,12 @@ static NSString* kind(AVAudioSessionPortDescription* port) {
         return;
     }
     AVAudioSession* audio = AVAudioSession.sharedInstance;
-    const AVAudioSessionCategoryOptions options = _route.selectedSegmentIndex == 0
-        ? 0 : AVAudioSessionCategoryOptionAllowBluetooth;
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
+    constexpr auto handsFree = AVAudioSessionCategoryOptionAllowBluetoothHFP;
+#else
+    constexpr auto handsFree = AVAudioSessionCategoryOptionAllowBluetooth;
+#endif
+    const AVAudioSessionCategoryOptions options = _route.selectedSegmentIndex == 0 ? 0 : handsFree;
     if (![audio setCategory:AVAudioSessionCategoryPlayAndRecord mode:AVAudioSessionModeDefault
                     options:options error:nullptr] ||
         ![audio setPreferredSampleRate:48000 error:nullptr] ||

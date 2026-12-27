@@ -36,7 +36,7 @@ def main():
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise SystemExit("Use the isolated emulator job in the CI workflow")
     adb("wait-for-device", timeout=180)
-    if not adb("emu", "avd", "name").startswith("m7\n"):
+    if adb("emu", "avd", "name").splitlines()[:1] != ["m7"]:
         raise SystemExit("Unexpected emulator")
     for _ in range(150):
         if adb("shell", "getprop", "sys.boot_completed") == "1":

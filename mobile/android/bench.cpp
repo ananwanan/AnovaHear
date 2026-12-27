@@ -45,12 +45,13 @@ struct Endpoint {
             << "/" << AAudioStream_getHardwareFormat(stream);
     }
 
-    void close() noexcept {
+    bool close() noexcept {
         if (stream) {
             AAudioStream_requestStop(stream);
-            AAudioStream_close(stream);
+            if (AAudioStream_close(stream) != AAUDIO_OK) return false;
             stream = nullptr;
         }
+        return true;
     }
 };
 
@@ -60,23 +61,22 @@ struct Bench {
     const bool multiple = android_get_device_api_level() >= 36;
     const DeviceIds ids = multiple
         ? reinterpret_cast<DeviceIds>(dlsym(RTLD_DEFAULT, "AAudioStream_getDeviceIds")) : nullptr;
+    std::atomic<bool> confirmed{false};
     std::array<float, packet> capture{};
 
     Bench(int in, int out, bool wireless) noexcept
         : session(wireless ? m7::Route::wireless : m7::Route::usb, 2 * packet),
           input{nullptr, in}, output{nullptr, out} {}
 
-    ~Bench() noexcept { close(); }
-
     // Only the main looper owns start, poll and teardown. Latch stop first.
     // Close the callback stream before its read source. Both streams close
     // before the callback context, report counters or Rust handles are freed.
-    void close() noexcept {
+    bool close() noexcept {
         session.stop(Stop::manual);
-        output.close();
-        input.close();
+        return output.close() && input.close();
     }
 
+    // Control thread only. Platform route enumeration can copy vectors.
     bool verify() noexcept {
         if (!input.matches(multiple, ids) || !output.matches(multiple, ids)) {
             session.stop(Stop::route);
@@ -103,20 +103,32 @@ struct Bench {
         }
         auto* mono = static_cast<float*>(data);
         if (frames != packet) session.stop(Stop::invalid);
-        if (session.active() && run.verify()) {
+        if (session.active() && run.confirmed) {
             // The output callback owns the only reader of a DIFFERENT
             // stream. One zero-timeout read, no retry or stale tail.
             const auto n = AAudioStream_read(run.input.stream, run.capture.data(), packet, 0);
-            if (n < 0 || n > packet) {
+            const auto over = AAudioStream_getXRunCount(run.input.stream);
+            const auto under = AAudioStream_getXRunCount(caller);
+            if (AAudioStream_getState(run.input.stream) == AAUDIO_STREAM_STATE_DISCONNECTED ||
+                AAudioStream_getState(caller) == AAUDIO_STREAM_STATE_DISCONNECTED) {
+                session.stop(Stop::route);
+            } else if (n < 0 || n > packet) {
                 error(run.input.stream, context, n);
-            } else if (AAudioStream_getXRunCount(run.input.stream) != 0) {
+            } else if (over < 0 || under < 0) {
+                session.stop(Stop::device);
+            } else if (over) {
                 session.stop(Stop::overrun);
-            } else if (AAudioStream_getXRunCount(caller) != 0) {
+            } else if (under) {
                 session.stop(Stop::underrun);
             } else if (session.process(run.capture.data(), n, mono, packet, start) &&
                        session.active()) {
                 return AAUDIO_CALLBACK_RESULT_CONTINUE;
             }
+        } else if (session.active() && session.process(nullptr, 0, mono, packet, start)) {
+            // The output callback can begin before requestStart returns.
+            // Stay in silent priming until post-start verification succeeds.
+            std::fill_n(mono, frames, 0.0f);
+            if (session.active()) return AAUDIO_CALLBACK_RESULT_CONTINUE;
         }
         std::fill_n(mono, frames, 0.0f);
         return AAUDIO_CALLBACK_RESULT_STOP;
@@ -155,12 +167,14 @@ struct Bench {
 };
 
 std::unique_ptr<Bench> owner;
+bool quarantined = false;
 
 } // namespace
 
 extern "C" JNIEXPORT jboolean JNICALL Java_org_anovahear_bench_Bench_start(
     JNIEnv*, jclass, jint in, jint out, jboolean wireless, jboolean granted, jboolean isolated) noexcept {
-    if (owner || in <= 0 || out <= 0 || in == out || !granted || !isolated) return JNI_FALSE;
+    if (owner || quarantined || in <= 0 || out <= 0 || in == out || !granted || !isolated)
+        return JNI_FALSE;
     owner.reset(new (std::nothrow) Bench(in, out, wireless));
     if (!owner) return JNI_FALSE;
     auto& run = *owner;
@@ -176,6 +190,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_org_anovahear_bench_Bench_start(
         run.session.stop(Stop::device);
         return JNI_FALSE;
     }
+    run.confirmed = run.verify();
     return run.session.active();
 }
 
@@ -187,20 +202,33 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_anovahear_bench_Bench_stop(
     JNIEnv* env, jclass, jint reason) noexcept {
     constexpr Stop reasons[] = {Stop::manual, Stop::remote, Stop::permission,
                                 Stop::interruption, Stop::route, Stop::background, Stop::device};
+    constexpr auto failed = "Close failed. Engage independent mute and terminate the app.";
+    if (quarantined) return env->NewStringUTF(failed);
     auto run = std::move(owner);
     if (!run) return env->NewStringUTF("Muted. No valid session.");
     run->session.stop(reason >= 0 && reason < static_cast<int>(std::size(reasons))
                       ? reasons[reason] : Stop::invalid);
+    std::string description;
     try {
         std::ostringstream setup;
         setup << "\nInput";
         run->input.describe(setup);
         setup << "\nOutput";
         run->output.describe(setup);
-        run->close();
-        return env->NewStringUTF((run->session.report() + setup.str()).c_str());
+        description = setup.str();
     } catch (...) {
-        // The local owner closes both streams even if formatting failed.
+        // A formatting failure must not prevent teardown.
+    }
+    if (!run->close()) {
+        // Quiescence is unknown. Retain this single muted callback context
+        // for process lifetime and reject every later start.
+        quarantined = true;
+        run.release();
+        return env->NewStringUTF(failed);
+    }
+    try {
+        return env->NewStringUTF((run->session.report() + description).c_str());
+    } catch (...) {
         return env->NewStringUTF("Muted. Report unavailable.");
     }
 }
