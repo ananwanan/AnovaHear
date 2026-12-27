@@ -1,10 +1,12 @@
-//! Allocation-free bypass and two-band processing for interleaved PCM.
+//! Allocation-free bypass, two-band processing and frequency lowering for interleaved PCM.
 
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod frequency;
 mod multiband;
-pub use multiband::{Channel, ConfigError, DELAY_FRAMES, Multiband, Wdrc};
+pub use frequency::{FrequencyCompression, NFC_DELAY_FRAMES, NFC_HOP_FRAMES, NFC_WINDOW_FRAMES};
+pub use multiband::{Channel, DELAY_FRAMES, Multiband, Wdrc};
 
 /// Maximum number of samples in either span (96 stereo frames).
 pub const MAX_SAMPLES: usize = 192;
@@ -18,6 +20,19 @@ pub enum Error {
     SpanTooLarge,
     Overflow,
     InvalidSample,
+}
+
+/// Rejected settings during offline processor construction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConfigError {
+    Format(Error),
+    Crossover,
+    Transition,
+    Threshold,
+    Ratio,
+    Gain,
+    Attack,
+    Release,
 }
 
 /// One independent stream. The channel count is fixed for its lifetime.

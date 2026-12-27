@@ -1,7 +1,10 @@
-//! Offline file adapter for fixed-block reference and multiband processing.
+//! Offline file adapter for fixed-block reference and candidate processing.
 
 use crate::{inspect, wav};
-use anovahear_core::{Channel, DELAY_FRAMES, MAX_SAMPLES, Multiband, Stream, Wdrc};
+use anovahear_core::{
+    Channel, DELAY_FRAMES, FrequencyCompression, MAX_SAMPLES, Multiband, NFC_DELAY_FRAMES,
+    NFC_HOP_FRAMES, NFC_WINDOW_FRAMES, Stream, Wdrc,
+};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
@@ -21,6 +24,14 @@ pub(crate) enum Mode {
     Bypass,
     Unity(u32),
     Wdrc(u32),
+    Nfc { transition_hz: u32, ratio: f32 },
+}
+
+// Large streams are allocated once on the host, before processing any blocks.
+enum Processor {
+    Bypass(Stream),
+    Bank(Box<Multiband>),
+    Nfc(Box<FrequencyCompression>),
 }
 
 impl Mode {
@@ -29,14 +40,61 @@ impl Mode {
             Self::Bypass => "Bypass",
             Self::Unity(_) => "Unity",
             Self::Wdrc(_) => "WDRC",
+            Self::Nfc { .. } => "NFC",
         }
     }
 
-    fn candidate(self) -> Option<(Channel, u32)> {
+    fn delay_frames(self) -> u32 {
         match self {
-            Self::Bypass => None,
-            Self::Unity(hz) => Some((Channel::UNITY, hz)),
-            Self::Wdrc(hz) => Some((Channel::SYNTHETIC, hz)),
+            Self::Bypass => 0,
+            Self::Unity(_) | Self::Wdrc(_) => DELAY_FRAMES as u32,
+            Self::Nfc { .. } => NFC_DELAY_FRAMES as u32,
+        }
+    }
+
+    fn prepare(self, channels: u16) -> io::Result<(Processor, serde_json::Value)> {
+        match self {
+            Self::Bypass => {
+                let stream = Stream::new(48_000, u32::from(channels))
+                    .map_err(|_| io::Error::other("core rejected WAV format"))?;
+                Ok((Processor::Bypass(stream), json!({})))
+            }
+            Self::Unity(hz) | Self::Wdrc(hz) => {
+                let channel = if matches!(self, Self::Unity(_)) {
+                    Channel::UNITY
+                } else {
+                    Channel::SYNTHETIC
+                };
+                let bank =
+                    Multiband::new(48_000, &[channel; 2][..usize::from(channels)], hz as f32)
+                        .map_err(|_| crate::invalid("invalid filter bank configuration"))?;
+                let parameters = json!({
+                    "crossover_hz": hz,
+                    "bands": {
+                        "low": band_settings(channel.low), "high": band_settings(channel.high),
+                    },
+                });
+                Ok((Processor::Bank(Box::new(bank)), parameters))
+            }
+            Self::Nfc {
+                transition_hz,
+                ratio,
+            } => {
+                let stream = FrequencyCompression::new(
+                    48_000,
+                    u32::from(channels),
+                    transition_hz as f32,
+                    ratio,
+                )
+                .map_err(|_| crate::invalid("invalid frequency compression configuration"))?;
+                let parameters = json!({
+                    "transition_hz": transition_hz, "ratio": ratio,
+                    "mapping_above_transition": "T * (f / T)^(1 / ratio)",
+                    "window": "periodic-hann",
+                    "window_frames": NFC_WINDOW_FRAMES, "hop_frames": NFC_HOP_FRAMES,
+                });
+                Ok((Processor::Nfc(Box::new(stream)), parameters))
+            }
         }
     }
 }
@@ -73,18 +131,12 @@ fn process(
     output: &mut impl Write,
     format: wav::Format,
     settings: &Settings,
-    mut bank: Option<Multiband>,
+    mut processor: Processor,
 ) -> io::Result<Capture> {
     let channels = usize::from(format.channels);
     let block = settings.block_frames;
     let block_samples = block as usize * channels;
-    let mut bypass = Stream::new(48_000, u32::from(format.channels))
-        .map_err(|_| io::Error::other("core rejected WAV format"))?;
-    let delay = if bank.is_some() {
-        DELAY_FRAMES as u32
-    } else {
-        0
-    };
+    let delay = settings.mode.delay_frames();
     let mut digest = Sha256::new();
     let mut samples = Vec::with_capacity(inspect::WINDOW * channels);
     let mut bytes = [0u8; MAX_SAMPLES * 2];
@@ -109,9 +161,10 @@ fn process(
         decoded[count..block_samples].fill(0.0);
         let src = &decoded[..block_samples];
         let dst = &mut processed[..block_samples];
-        let written = match bank.as_mut() {
-            Some(stream) => stream.process(block, src, dst),
-            None => bypass.process(block, src, dst),
+        let written = match &mut processor {
+            Processor::Bypass(stream) => stream.process(block, src, dst),
+            Processor::Bank(stream) => stream.process(block, src, dst),
+            Processor::Nfc(stream) => stream.process(block, src, dst),
         }
         .map_err(|_| io::Error::other("core processing failed"))?;
         if written != block {
@@ -130,7 +183,8 @@ fn process(
         for (i, pair) in pairs.iter_mut().enumerate() {
             let value = processed[trim as usize * channels + i];
             // PCM16 divided by 2^15 is exactly representable as f32.
-            if bank.is_none() && decoded[i].to_bits() != value.to_bits() {
+            if matches!(processor, Processor::Bypass(_)) && decoded[i].to_bits() != value.to_bits()
+            {
                 return Err(io::Error::other("bypass changed a sample"));
             }
             if !value.is_finite() {
@@ -178,14 +232,7 @@ pub(crate) fn run(input: &Path, dir: &Path, settings: Settings) -> io::Result<()
     }
     let label = settings.mode.name();
     let mode = label.to_ascii_lowercase();
-    let candidate = settings.mode.candidate();
-    let bank = candidate
-        .map(|(channel, hz)| {
-            let channels = [channel; 2];
-            Multiband::new(48_000, &channels[..usize::from(format.channels)], hz as f32)
-                .map_err(|_| crate::invalid("invalid filter bank configuration"))
-        })
-        .transpose()?;
+    let (processor, mut processing) = settings.mode.prepare(format.channels)?;
 
     // Reserve a new directory only after validating the complete container.
     // Never reuse a result directory or mix data from different runs.
@@ -195,7 +242,7 @@ pub(crate) fn run(input: &Path, dir: &Path, settings: Settings) -> io::Result<()
         &mut BufWriter::new(File::create_new(dir.join(format!("{mode}.wav")))?),
         format,
         &settings,
-        bank,
+        processor,
     )?;
     let peaks = inspect::inspect(dir, settings.start_frame, format.channels, &capture.samples)?;
     let peaks: Vec<_> = peaks
@@ -211,19 +258,15 @@ pub(crate) fn run(input: &Path, dir: &Path, settings: Settings) -> io::Result<()
     let frames = capture.samples.len() / usize::from(format.channels);
     let blocks = capture.blocks;
     let extension = blocks * settings.block_frames - format.frames;
-    let mut processing = json!({
-        "mode": mode, "block_frames": settings.block_frames, "blocks": blocks,
-        "padding_frames": extension,
-    });
-    if let Some((channel, hz)) = candidate {
-        processing["padding_frames"] = json!(extension - DELAY_FRAMES as u32);
-        processing["flush_frames"] = json!(DELAY_FRAMES);
-        processing["trimmed_delay_frames"] = json!(DELAY_FRAMES);
+    let delay = settings.mode.delay_frames();
+    processing["mode"] = json!(mode);
+    processing["block_frames"] = json!(settings.block_frames);
+    processing["blocks"] = json!(blocks);
+    processing["padding_frames"] = json!(extension - delay);
+    if delay != 0 {
+        processing["flush_frames"] = json!(delay);
+        processing["trimmed_delay_frames"] = json!(delay);
         processing["saturated_samples"] = json!(capture.saturated_samples);
-        processing["crossover_hz"] = json!(hz);
-        processing["bands"] = json!({
-            "low": band_settings(channel.low), "high": band_settings(channel.high),
-        });
     }
     let manifest = json!({
         "schema_version": 1,
@@ -288,12 +331,18 @@ mod tests {
             &mut output,
             format,
             &settings,
-            None,
+            settings.mode.prepare(format.channels).unwrap().0,
         );
         assert_eq!(error.err().unwrap().kind(), io::ErrorKind::UnexpectedEof);
         assert_eq!(output.len(), 44 + 48 * 4);
         let mut short = [0; 44 + 48 * 4];
-        let error = process(&mut &pcm[..], &mut &mut short[..], format, &settings, None);
+        let error = process(
+            &mut &pcm[..],
+            &mut &mut short[..],
+            format,
+            &settings,
+            settings.mode.prepare(format.channels).unwrap().0,
+        );
         assert_eq!(error.err().unwrap().kind(), io::ErrorKind::WriteZero);
     }
 }

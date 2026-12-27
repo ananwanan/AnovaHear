@@ -328,7 +328,142 @@ fn wdrc_compensates_delay_and_counts_clips_only_in_the_saved_interval() {
 }
 
 #[test]
-fn only_generated_input_can_select_a_valid_candidate() {
+fn nfc_moves_only_the_high_tone_and_repeats_across_partitions() {
+    let temp = tempdir().unwrap();
+    let dir = temp.path();
+    let frames = 2065usize;
+    let stereo: Vec<_> = (0..frames)
+        .flat_map(|n| {
+            [1500.0, 12_000.0]
+                .map(|hz| (16_384.0 * (TAU * hz * n as f64 / 48_000.0).sin()).round() as i16)
+        })
+        .collect();
+    let input = wave(2, &stereo);
+    fs::write(dir.join(INPUT), &input).unwrap();
+    let mut results = Vec::new();
+    for (name, block, source) in [
+        ("short", 48, "generated"),
+        ("long", 96, "generated"),
+        ("custom", 96, "licensed"),
+    ] {
+        let size = block.to_string();
+        let mut args = vec![
+            "run",
+            INPUT,
+            name,
+            "--source",
+            source,
+            "--mode",
+            "nfc",
+            "--block-frames",
+            &size,
+            "--start-frame",
+            "512",
+        ];
+        let (transition, ratio) = if name == "custom" {
+            args.extend(["--transition-hz", "6000", "--ratio", "2.5"]);
+            (6000, 2.5)
+        } else {
+            (3000, 2.0)
+        };
+        cli(dir, &args, true);
+        let out = dir.join(name);
+        let bytes = fs::read(out.join("nfc.wav")).unwrap();
+        assert_eq!(bytes.len(), input.len());
+        assert!(bytes[..44] == input[..44]);
+        results.push(bytes);
+        let manifest = fs::read_to_string(out.join("manifest.json")).unwrap();
+        assert!(!manifest.contains("canary"));
+        let record: Value = serde_json::from_str(&manifest).unwrap();
+        assert_eq!(record["input"]["source"], source);
+        assert_eq!(record["input"]["pcm_sha256"], pcm_hash(&input[44..]));
+        let path = &record["processing"];
+        let blocks = (frames + 512).div_ceil(block);
+        assert_eq!(path["mode"], "nfc");
+        assert_eq!(path["transition_hz"], transition);
+        assert_eq!(path["ratio"], ratio);
+        assert_eq!(path["mapping_above_transition"], "T * (f / T)^(1 / ratio)");
+        assert_eq!(path["window"], "periodic-hann");
+        assert_eq!(path["window_frames"], 512);
+        assert_eq!(path["hop_frames"], 128);
+        assert_eq!(path["block_frames"], block);
+        assert_eq!(path["blocks"], blocks);
+        assert_eq!(path["padding_frames"], blocks * block - frames - 512);
+        assert_eq!(path["trimmed_delay_frames"], 512);
+        assert_eq!(path["flush_frames"], 512);
+        assert_eq!(path["saturated_samples"], 0);
+        let peaks = &record["inspection"]["peaks"];
+        assert_eq!(peaks[0]["frequency_hz"], 1500.0);
+        let hz = f64::from(transition);
+        let target = hz * (12_000.0 / hz).powf(1.0 / ratio);
+        assert!((peaks[1]["frequency_hz"].as_f64().unwrap() - target).abs() <= 93.75);
+    }
+    assert!(results[0] == results[1]);
+    assert!(results[1] != results[2]);
+    assert!(fs::read(dir.join(INPUT)).unwrap() == input);
+}
+
+#[test]
+fn nfc_flushes_files_shorter_than_the_window_and_keeps_the_aligned_interval() {
+    // Render independently in full blocks and compare the exact saved codes,
+    // including the first and last frames when clipping and trimming overlap.
+    for frames in [1, 49, 511] {
+        let temp = tempdir().unwrap();
+        let dir = temp.path();
+        let pcm: Vec<_> = (0..frames)
+            .map(|n| if n % 5 < 2 { i16::MAX } else { i16::MIN })
+            .collect();
+        fs::write(dir.join(INPUT), wave(1, &pcm)).unwrap();
+        cli(
+            dir,
+            &[
+                "run",
+                INPUT,
+                OUTPUT,
+                "--source",
+                "generated",
+                "--mode",
+                "nfc",
+                "--start-frame",
+                &(frames - 1).to_string(),
+            ],
+            true,
+        );
+        let mut stream = anovahear_core::FrequencyCompression::new(48_000, 1, 3000.0, 2.0).unwrap();
+        let mut input = vec![0.0; (frames + 512usize).div_ceil(96) * 96];
+        for (sample, &code) in input.iter_mut().zip(&pcm) {
+            *sample = f32::from(code) / 32768.0;
+        }
+        let mut raw = vec![0.0; input.len()];
+        for (src, dst) in input
+            .as_chunks::<96>()
+            .0
+            .iter()
+            .zip(raw.as_chunks_mut::<96>().0)
+        {
+            stream.process(96, src, dst).unwrap();
+        }
+        let mut clipped = 0;
+        let expected: Vec<_> = raw[512..512 + frames]
+            .iter()
+            .map(|sample| {
+                let code = (sample * 32768.0).round();
+                clipped += usize::from(!(-32768.0..=32767.0).contains(&code));
+                code as i16
+            })
+            .collect();
+        let out = dir.join(OUTPUT);
+        assert!(fs::read(out.join("nfc.wav")).unwrap() == wave(1, &expected));
+        let record: Value =
+            serde_json::from_slice(&fs::read(out.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(clipped > 0, frames > 1);
+        assert_eq!(record["processing"]["saturated_samples"], clipped);
+        assert_eq!(record["inspection"]["frames"], 1);
+    }
+}
+
+#[test]
+fn invalid_modes_and_parameters_publish_nothing() {
     let temp = tempdir().unwrap();
     let dir = temp.path();
     let input = wave(1, &[i16::MAX]);
@@ -343,6 +478,21 @@ fn only_generated_input_can_select_a_valid_candidate() {
         ("generated", &["--mode", "wdrc", "--crossover-hz", "1499"]),
         ("generated", &["--mode", "unity", "--crossover-hz", "10001"]),
         ("generated", &["--mode", "wdrc", "--crossover-hz", "3000.5"]),
+        ("generated", &["--ratio", "2"]),
+        ("generated", &["--mode", "unity", "--ratio", "2"]),
+        ("generated", &["--mode", "wdrc", "--transition-hz", "3000"]),
+        ("generated", &["--mode", "nfc", "--crossover-hz", "3000"]),
+        ("generated", &["--mode", "nfc", "--transition-hz", "1499"]),
+        ("generated", &["--mode", "nfc", "--transition-hz", "3000.5"]),
+        ("generated", &["--mode", "nfc", "--transition-hz", "10001"]),
+        ("generated", &["--mode", "nfc", "--ratio", "NaN"]),
+        ("generated", &["--mode", "nfc", "--ratio", "inf"]),
+        ("licensed", &["--mode", "nfc", "--ratio", "1"]),
+        ("generated", &["--mode", "nfc", "--ratio", "4.1"]),
+        (
+            "generated",
+            &["--mode", "nfc", "--ratio", "2", "--ratio", "3"],
+        ),
     ] {
         let args = ["run", INPUT, OUTPUT, "--source", source];
         cli(dir, &[args.as_slice(), options].concat(), false);

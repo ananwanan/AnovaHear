@@ -1,4 +1,4 @@
-use crate::{Error, Stream};
+use crate::{ConfigError, Error, Stream};
 use core::f64::consts::PI;
 
 /// Linear-phase bank delay at 48 kHz, before any block or device buffering.
@@ -60,17 +60,6 @@ impl Channel {
             release_ms: 50.0,
         },
     };
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ConfigError {
-    Format(Error),
-    Crossover,
-    Threshold,
-    Ratio,
-    Gain,
-    Attack,
-    Release,
 }
 
 #[derive(Default)]

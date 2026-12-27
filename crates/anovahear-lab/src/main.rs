@@ -18,7 +18,8 @@ AnovaHear offline lab (48 kHz mono/stereo PCM16 WAV)
   anovahear-lab tone <new.wav>
   anovahear-lab run <input.wav> <new-directory> --source generated|licensed
                     [--block-frames 48|96] [--start-frame N]
-                    [--mode bypass|unity|wdrc] [--crossover-hz N]
+                    [--mode bypass|unity|wdrc|nfc] [--crossover-hz N]
+                    [--transition-hz N] [--ratio R]
   anovahear-lab probe <new.wav>
   anovahear-lab synthetic <new.wav> <delay-frames> <attenuation-divisor>
   anovahear-lab calibrate <split.wav>
@@ -29,7 +30,9 @@ tone writes a generated 1500 Hz mono fixture. run saves a WAV, a JSON manifest,
 inspection.svg and two CSV files. Defaults are bypass, 48 frames per call and
 inspection from frame 0. Use only generated or permitted material.
 unity and wdrc require generated input and accept a crossover in whole Hz
-from 1500 through 10000 (default 3000). Keep the output offline.
+from 1500 through 10000 (default 3000). nfc applies nonlinear frequency
+compression with a transition in whole Hz from 1500 through 10000 (default
+3000) and a ratio greater than 1 and at most 4 (default 2). Keep output offline.
 probe writes five mono test bursts. synthetic creates a stereo simulation.
 calibrate, delay and placement analyze simultaneous reference and return captures
 as described in docs/M2-MEASURE.md. Isolated instruments only.";
@@ -50,6 +53,8 @@ fn settings(args: &[OsString]) -> io::Result<runner::Settings> {
     let mut start = None;
     let mut mode = None;
     let mut crossover = None;
+    let mut transition = None;
+    let mut ratio = None;
     for pair in args.chunks(2) {
         let value = pair
             .get(1)
@@ -81,19 +86,38 @@ fn settings(args: &[OsString]) -> io::Result<runner::Settings> {
             Some("--crossover-hz") if crossover.is_none() => {
                 crossover = Some(value.parse().map_err(|_| invalid("expected whole Hz"))?);
             }
+            Some("--transition-hz") if transition.is_none() => {
+                transition = Some(value.parse().map_err(|_| invalid("expected whole Hz"))?);
+            }
+            Some("--ratio") if ratio.is_none() => {
+                ratio = Some(
+                    value
+                        .parse()
+                        .map_err(|_| invalid("expected a numeric ratio"))?,
+                );
+            }
             _ => return Err(invalid("unknown or repeated option")),
         }
     }
     let source = source.ok_or_else(|| invalid("declare --source generated or licensed"))?;
     let mode = match mode.unwrap_or("bypass") {
-        "bypass" if crossover.is_some() => return Err(invalid("bypass has no crossover")),
+        "bypass" | "nfc" if crossover.is_some() => {
+            return Err(invalid("--crossover-hz requires unity or wdrc"));
+        }
+        "nfc" => runner::Mode::Nfc {
+            transition_hz: transition.unwrap_or(3000),
+            ratio: ratio.unwrap_or(2.0),
+        },
+        _ if transition.is_some() || ratio.is_some() => {
+            return Err(invalid("--transition-hz and --ratio require nfc"));
+        }
         "bypass" => runner::Mode::Bypass,
         "unity" | "wdrc" if source != "generated" => {
             return Err(invalid("unity and wdrc require generated input"));
         }
         "unity" => runner::Mode::Unity(crossover.unwrap_or(3000)),
         "wdrc" => runner::Mode::Wdrc(crossover.unwrap_or(3000)),
-        _ => return Err(invalid("mode must be bypass, unity or wdrc")),
+        _ => return Err(invalid("mode must be bypass, unity, wdrc or nfc")),
     };
     Ok(runner::Settings {
         source,
