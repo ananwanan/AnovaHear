@@ -1,4 +1,4 @@
-//! Allocation-free bypass and offline processing experiments for interleaved PCM.
+//! Allocation-free bypass, offline experiments and output protection for interleaved PCM.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -6,11 +6,14 @@
 mod enhancement;
 mod frequency;
 mod multiband;
+mod protection;
 pub use enhancement::{ENHANCEMENT_HOP_FRAMES, Enhancer, GainModel, NOISE_RMS_FS};
 pub use frequency::{FrequencyCompression, NFC_DELAY_FRAMES, NFC_HOP_FRAMES, NFC_WINDOW_FRAMES};
 pub use multiband::{Channel, DELAY_FRAMES, Multiband, Wdrc};
+pub use protection::{OutputProtection, ProtectionError};
 
-/// Maximum number of samples in either span (96 stereo frames).
+/// Maximum samples per DSP block span (96 stereo frames). The final
+/// render packet has a separate bound, [`OutputProtection::MAX_FRAMES`].
 pub const MAX_SAMPLES: usize = 192;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]

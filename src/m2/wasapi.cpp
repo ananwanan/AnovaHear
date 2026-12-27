@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -25,12 +26,16 @@ static_assert(AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY == 1 &&
               AUDCLNT_BUFFERFLAGS_SILENT == 2 && AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR == 4);
 
 std::atomic<bool> cancelled{false};
+// One bench run per process. Keep the wake event live through process exit
+// so a console handler in flight cannot race CloseHandle during teardown.
+HANDLE mute_event = nullptr;
 
 BOOL WINAPI cancel(DWORD event) noexcept {
     if (event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT) {
         return FALSE;
     }
     cancelled.store(true);
+    SetEvent(mute_event);
     return TRUE;
 }
 
@@ -251,12 +256,18 @@ bool stream(Wasapi& io, Session& session, unsigned seconds) noexcept {
     if (!session.start()) {
         return false;
     }
-    const HANDLE events[] = {io.input.event.get(), io.output.event.get()};
-    const auto start = now_ns();
+    const HANDLE events[] = {mute_event, io.input.event.get(), io.output.event.get()};
     unsigned char* preload = nullptr;
     auto error = io.write(io.output.buffer, preload);
     if (!error) {
+        const bool missing = !preload;
+        if (preload) {
+            std::memset(preload, 0, io.output.buffer * io.output.channels * sizeof(float));
+        }
         error = io.release_output(io.output.buffer, true);
+        if (missing && !error) {
+            error = static_cast<Port::Error>(E_POINTER);
+        }
     }
     if (!error) {
         error = io.output.client->Start();
@@ -267,23 +278,24 @@ bool stream(Wasapi& io, Session& session, unsigned seconds) noexcept {
         session.fail(Side::capture, Fault::device, hr);
     } else {
         while (!cancelled.load()) {
-            const auto result = WaitForMultipleObjects(2, events, FALSE, 100);
-            if (cancelled.load()) {
+            const auto wait = session.wait_ms();
+            if (!wait) {
                 break;
             }
-            if (result == WAIT_TIMEOUT || result == WAIT_FAILED) {
-                session.fail(Side::duplex, result == WAIT_TIMEOUT ? Fault::timeout : Fault::device,
-                             result == WAIT_TIMEOUT ? 0 : HRESULT_FROM_WIN32(GetLastError()));
+            const auto result = WaitForMultipleObjects(3, events, FALSE, wait);
+            if (cancelled.load() || result == WAIT_OBJECT_0) {
                 break;
             }
-            if (!session.service(result == WAIT_OBJECT_0)) {
+            if (result == WAIT_TIMEOUT) {
+                continue; // Recheck the absolute watchdog deadline.
+            }
+            if (result != WAIT_OBJECT_0 + 1 && result != WAIT_OBJECT_0 + 2) {
+                session.fail(Side::duplex, Fault::device,
+                             result == WAIT_FAILED ? HRESULT_FROM_WIN32(GetLastError()) : E_FAIL);
                 break;
             }
-            if (session.running_ns() >= seconds * 1'000'000'000ULL) {
-                break;
-            }
-            if (session.bridge().state() == State::priming && now_ns() - start >= 2'000'000'000) {
-                session.fail(Side::duplex, Fault::timeout);
+            if (!session.service(result == WAIT_OBJECT_0 + 1) ||
+                session.running_ns() >= seconds * 1'000'000'000ULL) {
                 break;
             }
         }
@@ -315,7 +327,8 @@ int bench(IMMDeviceEnumerator* api, unsigned block, unsigned seconds, const fs::
         !SetConsoleCtrlHandler(nullptr, FALSE)) {
         throw Failure{"console with Ctrl+C handling required", E_FAIL};
     }
-    display(L"Isolated wired bench only. No listeners. Verify clock, load and independent mute.\n");
+    display(L"Isolated wired bench only. No listeners. Verify clock, calibrated load, "
+            L"independent limit, hard mute and watchdog.\n");
     auto in = choose(api, eCapture);
     auto out = choose(api, eRender);
     if (prompt(L"Type ARM to start. Ctrl+C or Ctrl+Break requests mute and stop: ") != L"ARM") {
@@ -326,7 +339,8 @@ int bench(IMMDeviceEnumerator* api, unsigned block, unsigned seconds, const fs::
                       2 * std::max(io.input.period, io.output.period), io.input.period_ns(),
                       io.output.period_ns()};
     Session session(route, io, now_ns, cancelled);
-    if (!SetConsoleCtrlHandler(cancel, TRUE)) {
+    mute_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!mute_event || !SetConsoleCtrlHandler(cancel, TRUE)) {
         throw Failure{"control handler", E_FAIL};
     }
     DWORD task = 0;

@@ -207,6 +207,26 @@ void render_faults() {
     empty.latched(Fault::underrun);
 }
 
+void padding_margin() {
+    for (bool before : {false, true}) {
+        for (auto delay : {20'832u, 20'833u}) {
+            Fake port;
+            auto& session = port.session;
+            port.packets[0].frames = 144;
+            port.source[96] = -0.0625f;
+            CHECK(session.start() && session.service(true) && session.service(false));
+            port.padded = 1; // 20,833 ns rounded down, much less than the 1 ms period.
+            (before ? port.write_ns : port.release_ns) = delay;
+            const bool in_time = delay < 20'833;
+            CHECK(session.service(false) == in_time);
+            CHECK(port.silent == (before && !in_time));
+            CHECK(port.output.front() == (port.silent ? 0.0f : -0.0625f));
+            session.stop();
+            port.latched(in_time ? Fault::none : Fault::underrun);
+        }
+    }
+}
+
 void cancel() {
     for (bool during : {false, true}) {
         Fake port;
@@ -241,6 +261,7 @@ int main() {
     timing();
     device_loss();
     render_faults();
+    padding_margin();
     cancel();
     return EXIT_SUCCESS;
 }
