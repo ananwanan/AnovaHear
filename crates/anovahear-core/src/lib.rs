@@ -1,10 +1,12 @@
-//! Allocation-free bypass, two-band processing and frequency lowering for interleaved PCM.
+//! Allocation-free bypass and offline processing experiments for interleaved PCM.
 
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod enhancement;
 mod frequency;
 mod multiband;
+pub use enhancement::{ENHANCEMENT_HOP_FRAMES, Enhancer, GainModel, NOISE_RMS_FS};
 pub use frequency::{FrequencyCompression, NFC_DELAY_FRAMES, NFC_HOP_FRAMES, NFC_WINDOW_FRAMES};
 pub use multiband::{Channel, DELAY_FRAMES, Multiband, Wdrc};
 

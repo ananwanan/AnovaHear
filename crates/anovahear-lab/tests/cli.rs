@@ -463,6 +463,161 @@ fn nfc_flushes_files_shorter_than_the_window_and_keeps_the_aligned_interval() {
 }
 
 #[test]
+fn enhancement_preserves_stereo_boundaries_and_records_the_effective_processor() {
+    let temp = tempdir().unwrap();
+    let dir = temp.path();
+    let table = [b"AHM1".as_slice(), &[64; 16]].concat();
+    let file = "canary table.ahm";
+    fs::write(dir.join(file), &table).unwrap();
+    let frames = 193usize;
+    let stereo: Vec<_> = (0..frames)
+        .flat_map(|n| [0, if n.is_multiple_of(2) { 2048 } else { -8192 }])
+        .collect();
+    let input = wave(2, &stereo);
+    fs::write(dir.join(INPUT), &input).unwrap();
+    let mut results = Vec::new();
+    for mode in ["denoise", "model"] {
+        for (block, source) in [(48, "generated"), (96, "licensed")] {
+            let name = format!("{mode}-{block}");
+            let size = block.to_string();
+            let mut args = vec![
+                "run",
+                INPUT,
+                &name,
+                "--source",
+                source,
+                "--mode",
+                mode,
+                "--block-frames",
+                &size,
+                "--start-frame",
+                "192",
+            ];
+            if mode == "model" {
+                args.extend(["--model-file", file]);
+            }
+            let status = cli(dir, &args, true);
+            assert!(!String::from_utf8_lossy(&status).contains("fallback"));
+            let out = dir.join(name);
+            let output = fs::read(out.join(format!("{mode}.wav"))).unwrap();
+            assert_eq!(output.len(), input.len());
+            assert!(output[..44] == input[..44]);
+            for (frame, pair) in output[44..].as_chunks::<4>().0.iter().enumerate() {
+                assert!(pair[..2] == [0, 0]);
+                let active = i16::from_le_bytes([pair[2], pair[3]]);
+                assert!(active.signum() == stereo[2 * frame + 1].signum());
+            }
+            assert!(output != input);
+            results.push(output);
+            let manifest = fs::read_to_string(out.join("manifest.json")).unwrap();
+            assert!(!manifest.contains("canary"));
+            let record: Value = serde_json::from_str(&manifest).unwrap();
+            assert_eq!(record["input"]["source"], source);
+            assert_eq!(record["input"]["pcm_sha256"], pcm_hash(&input[44..]));
+            assert_eq!(record["inspection"]["frames"], 1);
+            let path = &record["processing"];
+            assert_eq!(path["mode"], mode);
+            assert_eq!(path["effective_mode"], mode);
+            assert_eq!(path.get("fallback_reason"), Some(&Value::Null));
+            if mode == "model" {
+                assert_eq!(path["model_sha256"], pcm_hash(&table));
+            } else {
+                assert_eq!(path.get("model_sha256"), Some(&Value::Null));
+            }
+            assert_eq!(path["noise_rms_fs"], 0.015625);
+            assert_eq!(path["hop_frames"], 48);
+            assert_eq!(path["block_frames"], block);
+            assert_eq!(path["blocks"], frames.div_ceil(block));
+            assert_eq!(path["padding_frames"], block - 1);
+            assert_eq!(path["trimmed_delay_frames"], 0);
+            assert_eq!(path["flush_frames"], 0);
+            assert_eq!(path["saturated_samples"], 0);
+        }
+    }
+    assert!(results[0] == results[1]);
+    assert!(results[2] == results[3]);
+    assert!(results[0] != results[2]);
+    assert!(fs::read(dir.join(INPUT)).unwrap() == input);
+    assert_eq!(fs::read(dir.join(file)).unwrap(), table);
+}
+
+#[test]
+fn missing_or_invalid_models_run_the_exact_denoise_path_and_explain_fallback() {
+    let temp = tempdir().unwrap();
+    let dir = temp.path();
+    let input = wave(1, &[512; 145]);
+    fs::write(dir.join(INPUT), &input).unwrap();
+    cli(
+        dir,
+        &[
+            "run",
+            INPUT,
+            OUTPUT,
+            "--source",
+            "generated",
+            "--mode",
+            "denoise",
+        ],
+        true,
+    );
+    let baseline = fs::read(dir.join(OUTPUT).join("denoise.wav")).unwrap();
+    assert!(baseline != input);
+    let valid = [b"AHM1".as_slice(), &[255; 16]].concat();
+    fs::write(dir.join("canary short"), &valid[..19]).unwrap();
+    fs::write(
+        dir.join("canary long"),
+        [valid.as_slice(), &[255; 4096]].concat(),
+    )
+    .unwrap();
+    fs::write(dir.join("canary magic"), [255; 20]).unwrap();
+    fs::write(
+        dir.join("canary weight"),
+        [b"AHM1".as_slice(), &[63; 16]].concat(),
+    )
+    .unwrap();
+    for (i, (file, reason)) in [
+        (None, "not_provided"),
+        (Some("canary missing"), "unavailable"),
+        (Some(OUTPUT), "unavailable"),
+        (Some("canary short"), "invalid"),
+        (Some("canary long"), "invalid"),
+        (Some("canary magic"), "invalid"),
+        (Some("canary weight"), "invalid"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let name = format!("fallback-{i}");
+        let mut args = vec![
+            "run",
+            INPUT,
+            &name,
+            "--mode",
+            "model",
+            "--source",
+            "generated",
+            "--block-frames",
+            "96",
+        ];
+        if let Some(path) = file {
+            args.extend(["--model-file", path]);
+        }
+        let status = cli(dir, &args, true);
+        assert!(String::from_utf8_lossy(&status).contains(&format!("denoise fallback ({reason})")));
+        let out = dir.join(name);
+        assert!(fs::read(out.join("model.wav")).unwrap() == baseline);
+        let manifest = fs::read_to_string(out.join("manifest.json")).unwrap();
+        assert!(!manifest.contains("canary"));
+        let record: Value = serde_json::from_str(&manifest).unwrap();
+        let path = &record["processing"];
+        assert_eq!(path["mode"], "model");
+        assert_eq!(path["effective_mode"], "denoise");
+        assert_eq!(path["fallback_reason"], reason);
+        assert_eq!(path.get("model_sha256"), Some(&Value::Null));
+    }
+}
+
+#[test]
 fn invalid_modes_and_parameters_publish_nothing() {
     let temp = tempdir().unwrap();
     let dir = temp.path();
@@ -489,6 +644,31 @@ fn invalid_modes_and_parameters_publish_nothing() {
         ("generated", &["--mode", "nfc", "--ratio", "inf"]),
         ("licensed", &["--mode", "nfc", "--ratio", "1"]),
         ("generated", &["--mode", "nfc", "--ratio", "4.1"]),
+        ("generated", &["--model-file", INPUT]),
+        ("generated", &["--mode", "nfc", "--model-file", INPUT]),
+        ("generated", &["--mode", "denoise", "--model-file", INPUT]),
+        (
+            "generated",
+            &["--mode", "denoise", "--crossover-hz", "3000"],
+        ),
+        (
+            "generated",
+            &["--mode", "denoise", "--transition-hz", "3000"],
+        ),
+        ("licensed", &["--mode", "model", "--ratio", "2"]),
+        ("generated", &["--mode", "model", "--model-file"]),
+        ("generated", &["--mode", "model", "--model-file", ""]),
+        (
+            "generated",
+            &[
+                "--mode",
+                "model",
+                "--model-file",
+                INPUT,
+                "--model-file",
+                INPUT,
+            ],
+        ),
         (
             "generated",
             &["--mode", "nfc", "--ratio", "2", "--ratio", "3"],

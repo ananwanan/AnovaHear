@@ -1,11 +1,13 @@
-//! Unpaced host measurements. Run in Release with an optional new trace directory.
+//! Unpaced host measurements. Add a table after the trace directory to time M5.
 
 #![forbid(unsafe_code)]
 
-use anovahear_core::{Channel, Error, FrequencyCompression, MAX_SAMPLES, Multiband, Stream};
+use anovahear_core::{
+    Channel, Enhancer, Error, FrequencyCompression, GainModel, MAX_SAMPLES, Multiband, Stream,
+};
 use std::fs::{self, File};
 use std::hint::black_box;
-use std::io::{self, BufWriter, Write};
+use std::io::{self, BufWriter, Read, Write};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -72,16 +74,33 @@ fn measure<S>(
 
 fn main() -> io::Result<()> {
     let mut args = std::env::args_os().skip(1);
-    let mut raw = match (args.next(), args.next()) {
-        (None, None) => None,
-        (Some(dir), None) => {
-            let dir = PathBuf::from(dir);
+    let directory = args.next().map(PathBuf::from);
+    let model = args
+        .next()
+        .map(|path| {
+            // A mislabeled fallback would invalidate a timing comparison.
+            let mut file = File::open(path)?;
+            let mut bytes = [0; GainModel::BYTE_LEN];
+            if file.metadata()?.len() != bytes.len() as u64 {
+                return Err(io::Error::other("expected a 20-byte AHM1 file"));
+            }
+            file.read_exact(&mut bytes)?;
+            GainModel::from_bytes(&bytes).ok_or_else(|| io::Error::other("invalid AHM1 file"))
+        })
+        .transpose()?;
+    if args.next().is_some() {
+        return Err(io::Error::other(
+            "usage: timing [new-directory [model-file]]",
+        ));
+    }
+    let mut raw = match directory {
+        None => None,
+        Some(dir) => {
             fs::create_dir(&dir)?;
             let mut file = BufWriter::new(File::create_new(dir.join("blocks.csv"))?);
             writeln!(file, "mode,block_frames,index,elapsed_ns")?;
             Some(file)
         }
-        _ => return Err(io::Error::other("usage: timing [new-directory]")),
     };
 
     // Generate interleaved stereo noise once for all runs.
@@ -105,6 +124,13 @@ fn main() -> io::Result<()> {
             &fixture,
             &mut raw,
         )?;
+        if let Some(table) = model {
+            for (mode, weights) in [("denoise", None), ("model", Some(table))] {
+                let stream = Enhancer::new(48_000, 2, weights).unwrap();
+                measure(mode, block, stream, Enhancer::process, &fixture, &mut raw)?;
+            }
+            continue;
+        }
         for (mode, channel) in [("unity", Channel::UNITY), ("wdrc", Channel::SYNTHETIC)] {
             let stream = Multiband::new(48_000, &[channel; 2], 3000.0).unwrap();
             measure(mode, block, stream, Multiband::process, &fixture, &mut raw)?;
