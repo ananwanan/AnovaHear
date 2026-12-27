@@ -16,7 +16,7 @@ fn check_bits(actual: &Buffer, expected: &Buffer) {
     }
 }
 
-struct Handle(*mut Stream);
+struct Handle(*mut Processor);
 
 impl Handle {
     fn new(channels: u32) -> Self {
@@ -61,9 +61,10 @@ fn lifecycle_and_stream_isolation() {
         (48_000, 0, AH_UNSUPPORTED_CHANNELS),
         (48_000, 3, AH_UNSUPPORTED_CHANNELS),
     ] {
-        let result = ah_create(rate, channels);
-        assert_eq!(result.status, status);
-        assert!(result.stream.is_null());
+        for result in [ah_create(rate, channels), ah_create_unity(rate, channels)] {
+            assert_eq!(result.status, status);
+            assert!(result.stream.is_null());
+        }
     }
     // SAFETY: Null is explicitly handled by both entry points.
     unsafe {
@@ -84,6 +85,66 @@ fn lifecycle_and_stream_isolation() {
     assert_eq!(unsafe { ah_reset(a.0) }, AH_OK);
     b.check_block(2, false);
     a.check_block(1, true);
+}
+
+#[test]
+fn unity_rejection_preserves_history_and_reset_discards_it() {
+    // Retain target-specific state sizes with the digital fixture results.
+    println!(
+        "stream_handle_bytes={} guard_handle_bytes={} core_bypass_bytes={} core_unity_bytes={}",
+        size_of::<Processor>(),
+        size_of::<anovahear_core::OutputProtection>(),
+        size_of::<Stream>(),
+        size_of::<Multiband>(),
+    );
+    let result = ah_create_unity(48_000, 1);
+    assert_eq!(result.status, AH_OK);
+    assert!(!result.stream.is_null());
+    let handle = Handle(result.stream);
+    let mut marker = [0.0; 48];
+    marker[47] = 1.0;
+    let mut output = [2.0; 48];
+    let mut process = |input: &[f32], len: usize, expected: u32| {
+        output.fill(2.0);
+        // SAFETY: The exclusive handle is live. The two initialized, disjoint
+        // arrays cover their declarations, even in the short-input test.
+        assert!(len <= input.len());
+        let result = unsafe {
+            ah_process(
+                handle.0,
+                FRAMES,
+                input.as_ptr(),
+                len,
+                output.as_mut_ptr(),
+                output.len(),
+            )
+        };
+        assert_eq!(result.status, expected);
+        assert_eq!(result.frames, if expected == AH_OK { FRAMES } else { 0 });
+        output
+    };
+    for reset in [false, true] {
+        assert_eq!(process(&marker, 48, AH_OK), [0.0; 48]);
+        let mut bad = marker;
+        bad[47] = f32::NAN;
+        assert_eq!(
+            process(&bad, 48, AH_INVALID_SAMPLE).map(f32::to_bits),
+            [0; 48]
+        );
+        assert_eq!(
+            process(&marker, 47, AH_INVALID_LENGTH).map(f32::to_bits),
+            [0; 48]
+        );
+        if reset {
+            // SAFETY: No call is in progress and handle ownership is exclusive.
+            assert_eq!(unsafe { ah_reset(handle.0) }, AH_OK);
+        }
+        let mut expected = [0.0; 48];
+        if !reset {
+            expected[31] = 1.0;
+        }
+        assert_eq!(process(&[0.0; 48], 48, AH_OK), expected);
+    }
 }
 
 enum Fault {
@@ -131,6 +192,8 @@ fn reject(fault: Fault, status: u32, writes: Writes) {
     let (mut ni, mut no) = (STEREO, STEREO);
     let mut src = input.as_mut_ptr().wrapping_add(1);
     let mut dst = output.as_mut_ptr().wrapping_add(1);
+    // Keep the entire rejected handle range disjoint from both PCM buffers.
+    let mut storage = std::mem::MaybeUninit::<[Processor; 2]>::uninit();
     match fault {
         Frames(n) => frames = n,
         Lengths(i, o) => (ni, no) = (i, o),
@@ -140,7 +203,7 @@ fn reject(fault: Fault, status: u32, writes: Writes) {
         NullStream => stream = ptr::null_mut(),
         MisalignedInput => src = src.wrapping_byte_add(1),
         MisalignedOutput => dst = dst.wrapping_byte_add(1),
-        MisalignedStream => stream = src.wrapping_add(STEREO).wrapping_byte_add(1).cast(),
+        MisalignedStream => stream = storage.as_mut_ptr().wrapping_byte_add(1).cast(),
         OverlapBytes(i, o) => {
             src = dst.wrapping_byte_add(i);
             dst = dst.wrapping_byte_add(o);

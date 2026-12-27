@@ -8,6 +8,7 @@
 
 namespace m2 {
 
+enum class Mode { bypass, unity };
 enum class State { muted, priming, running, fault };
 enum class Fault {
     none, config, invalid, dsp, overflow, overrun, underrun, discontinuity, deadline, device,
@@ -28,7 +29,8 @@ public:
     using Clock = std::uint64_t (*)() noexcept;
 
     Bridge(unsigned channels, unsigned block_frames, unsigned prefill_frames,
-           void* context = nullptr, Observer on_block = nullptr, Clock now_ns = nullptr) noexcept;
+           void* context = nullptr, Observer on_block = nullptr, Clock now_ns = nullptr,
+           Mode mode = Mode::bypass) noexcept;
     ~Bridge() noexcept;
     Bridge(const Bridge&) = delete;
     Bridge& operator=(const Bridge&) = delete;
@@ -62,6 +64,7 @@ private:
     void* const context_;
     const Observer on_block_;
     const Clock now_ns_;
+    const Mode mode_;
     ah_stream* stream_ = nullptr;
     ah_protection* protection_ = nullptr;
     State state_ = State::muted;

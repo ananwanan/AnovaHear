@@ -1,0 +1,22 @@
+# Reject before touching ALSA. Device absence alone would also fail a run.
+function(reject message)
+    execute_process(COMMAND "${PI}" ${ARGN} INPUT_FILE /dev/null
+        RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE error TIMEOUT 5)
+    if(NOT status STREQUAL "2" OR output OR NOT error MATCHES "^${message}" OR error MATCHES "canary")
+        message(FATAL_ERROR "Expected rejection before device selection")
+    endif()
+endfunction()
+reject(Usage)
+reject(Usage --default canary 0 2 128 48 5)
+reject(Usage --isolated-load canary -1 2 128 48 5)
+reject(Usage --isolated-load canary 0 3 128 48 5)
+reject(Usage --isolated-load canary 0 2 47 48 5)
+reject(Usage --isolated-load canary 0 2 128 64 5)
+reject(Usage --isolated-load canary 0 2 128 48 0)
+reject(Usage --isolated-load canary 0 2 128 48 5x)
+reject(Usage --isolated-load canary 0 2 128 48 4294967297)
+reject(Usage --isolated-load canary 0 2 128 48 5 wdrc)
+reject(Usage --isolated-load canary 0 2 128 48 5 unity ARM)
+# CMake's child has no interactive terminal for a deliberate arm.
+reject(Muted --isolated-load canary 0 2 128 48 5)
+reject(Muted --isolated-load canary 0 1 96 96 1800 unity)

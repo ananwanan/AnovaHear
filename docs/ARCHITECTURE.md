@@ -22,7 +22,7 @@ flowchart TD
     I -->|Mute| E
 ```
 
-The reference path preserves the input for comparison. The [M3 filter bank](M3.md), [M4 frequency compressor](M4.md) and [M5 noise suppressor](M5.md) are separate opt-in Rust processors for offline experiments. None feeds the C ABI or the Windows stream. M5 accepts an optional gain table prepared by the host and maintains its deterministic fallback on every hop.
+The reference path preserves the input for comparison. The [M3 filter bank](M3.md) also supplies a fixed unity reconstruction mode for the [Pi bench](M7.5.md). The Windows and mobile streams use bypass. WDRC, the [M4 frequency compressor](M4.md) and the [M5 noise suppressor](M5.md) stay offline. M5 accepts an optional gain table prepared by the host and maintains its deterministic fallback on every hop.
 
 Every physical route, including bypass, must place [M6 protection](M6.md) after the last application gain. On Windows one exclusive guard spans the entire session. The bridge protects complete packets after FIFO assembly and before endpoint release. The M0 copy and offline file comparison retain the raw reference. Use independent protection on an isolated load with no listener. Mute takes priority over every mode. A stalled display, recorder or caption worker may lose updates but must never stall audio.
 
@@ -75,11 +75,11 @@ The control thread prepares ports and state. A stop from the callback, an interr
 
 ## Linux audio adapter
 
-Keep [ALSA PCM](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm.html) device selection, format conversion, I/O waits and recovery outside the Rust processor. Negotiate both directions before unmuting. Record the actual sample rates, channel layouts, period sizes and buffer sizes. Reject unsupported routes while muted.
+The [ALSA backend](../src/m75/alsa.cpp) checks a single USB card and opens direct, nonblocking [PCM](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm.html) handles. The [local CLI](../src/m75/main.cpp) reports both negotiated formats before arm. The [duplex loop](../src/m75/duplex.cpp) owns the handles through a borrowed device, with one serialized read and at most one write per service. Only an idle pass can wait, outside processing. Instrumentation uses the [same fixed histograms](../src/m2/timing.hpp) as mobile.
 
-Use preallocated buffers when a device period differs from a [DSP block](#processing-contract). For example, a 128-frame read can supply one 96-frame call and leave 32 frames for the next call. Preserve order across short reads and writes. Include the extra buffering in delay measurements.
+One [bridge](../src/m2/bridge.cpp) collects normalized capture into blocks and queues processed frames. A 128-frame read can supply one 96-frame call and leave 32 frames for the next call. The bridge passes each complete output period to the guard once. Separate PCM16 buffers preserve the protected suffix across short writes while capture continues. Include startup, partial blocks, FIFO, device queues and conversion in [delay measurements](M7.5-MEASURE.md).
 
-On a capture overrun, playback underrun or disconnect, mute first. Discard pending audio in both directions, reset the processor and revalidate the selected device before an explicit restart. If recovery fails, stay muted. Never switch silently to a different output.
+On a capture overrun, playback underrun or disconnect, latch mute, reset the processor, discard application queues and attempt to drop both directions. A fresh process must revalidate the selected device and receive an explicit arm. No alternate output is selected. Submitted frames and downstream hardware still require independent protection.
 
 ## Timing and memory
 

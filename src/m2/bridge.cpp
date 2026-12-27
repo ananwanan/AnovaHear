@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 
 namespace m2 {
 namespace {
@@ -53,15 +54,17 @@ const char* name(Fault fault) noexcept {
 }
 
 Bridge::Bridge(unsigned channels, unsigned block_frames, unsigned prefill_frames,
-               void* context, Observer on_block, Clock now_ns) noexcept
+               void* context, Observer on_block, Clock now_ns, Mode mode) noexcept
     : channels_(channels), block_(block_frames), prefill_(prefill_frames),
-      context_(context), on_block_(on_block), now_ns_(now_ns ? now_ns : steady_ns) {
+      context_(context), on_block_(on_block), now_ns_(now_ns ? now_ns : steady_ns), mode_(mode) {
     if ((channels != 1 && channels != 2) || (block_ != 48 && block_ != 96) ||
+        (mode_ != Mode::bypass && mode_ != Mode::unity) ||
         prefill_ == 0 || prefill_ > capacity - max_packet || ah_abi_version() != AH_ABI_VERSION) {
         mute(Fault::config);
         return;
     }
-    const auto created = ah_create(48000, channels);
+    const auto created = mode_ == Mode::unity ? ah_create_unity(48000, channels)
+                                               : ah_create(48000, channels);
     if (created.status != AH_OK || !created.stream) {
         mute(Fault::dsp);
         return;
@@ -161,7 +164,9 @@ bool Bridge::process() noexcept {
     }
     unsigned index = ((head_ + queued_) % capacity) * channels_;
     for (unsigned i = 0; i < pending_; ++i) {
-        if (!normalized(output_[i])) {
+        // Unity reconstruction can round across full scale. Preserve finite
+        // headroom until the final guard and keep bypass strictly normalized.
+        if (mode_ == Mode::unity ? !std::isfinite(output_[i]) : !normalized(output_[i])) {
             return fail(Fault::dsp);
         }
         fifo_[index++] = output_[i];

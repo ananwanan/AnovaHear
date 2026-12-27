@@ -1,6 +1,7 @@
 #pragma once
 
 #include "bridge.hpp"
+#include "timing.hpp"
 
 #include <array>
 #include <atomic>
@@ -40,15 +41,6 @@ public:
     std::string report() const;
 
 private:
-    // Upper bounds at 1 us resolution to 1 ms, then 10 us to 10 ms,
-    // then 100 us to 100 ms. Retain the exact worst observation.
-    struct Timing {
-        std::array<std::uint64_t, 2802> bins{};
-        std::uint64_t count = 0, misses = 0, worst = 0;
-        void add(std::uint64_t elapsed, std::uint64_t budget) noexcept;
-        std::uint64_t percentile(unsigned p) const noexcept;
-    };
-
     static bool measure_block(void* self, std::uint64_t ns) noexcept;
     bool check_progress(std::uint64_t now) noexcept;
 
@@ -62,7 +54,7 @@ private:
     bool armed_ = false;
     std::uint64_t origin_ = 0, end_ = 0, captured_ = 0, rendered_ = 0, primed_ = 0;
     unsigned smallest_ = 0, largest_ = 0;
-    Timing blocks_, callbacks_;
+    m2::Timing blocks_, callbacks_;
     std::array<float, m2::Bridge::max_packet> probe_{};
 };
 

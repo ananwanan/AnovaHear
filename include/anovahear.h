@@ -29,7 +29,8 @@ enum {
     AH_MISALIGNED = 9,
     AH_OVERLAP = 10,
     AH_MUTED = 11,
-    AH_OVERLOAD = 12
+    AH_OVERLOAD = 12,
+    AH_INVALID_CONFIG = 13
 };
 
 typedef struct ah_stream ah_stream;
@@ -50,6 +51,12 @@ uint32_t ah_abi_version(void);
  * Use only live handles returned by this library. Never copy the object. */
 ah_create_result ah_create(uint32_t sample_rate, uint32_t channels);
 
+/* Optional unity reconstruction for the isolated M7.5 bench. Same format,
+ * error order and ownership as ah_create. AH_INVALID_CONFIG and NULL if
+ * preparation of the fixed 3000 Hz two-band filter bank fails. No gain,
+ * compression or model. The mode is immutable until destruction. */
+ah_create_result ah_create_unity(uint32_t sample_rate, uint32_t channels);
+
 /* Process 48 or 96 frames. Both lengths count samples, exactly frames times
  * channels. Use interleaved IEEE 754 binary32 float, left before right.
  * Supply separate, naturally aligned, contiguous arrays of live objects.
@@ -58,8 +65,11 @@ ah_create_result ah_create(uint32_t sample_rate, uint32_t channels);
  * exclusive for the call. Neither span may alias the stream. No array pointer
  * is retained. The library cannot verify allocation, lifetime or permissions.
  *
- * Success copies finite samples in [-1, 1] bit for bit and returns AH_OK and
- * frames. Failure returns zero frames. Checks in order:
+ * Success accepts finite input in [-1, 1] and returns AH_OK and frames.
+ * ah_create copies every bit. ah_create_unity reconstructs each channel
+ * with 32 frames of delay, zero initial history and binary32 rounding.
+ * Neither mode provides final protection. Failure consumes no input and
+ * returns zero frames. Checks in order:
  *   1. Either length > AH_MAX_SAMPLES, then an unrepresentable byte range,
  *      then null or misaligned output, then any overlap. No writes.
  *   2. Null or misaligned stream, then null or misaligned input, then
@@ -69,7 +79,8 @@ ah_create_result ah_create(uint32_t sample_rate, uint32_t channels);
 ah_result ah_process(ah_stream *stream, uint32_t frames, const float *input,
                      size_t input_len, float *output, size_t output_len);
 
-/* Restore the initial state without changing format. Bypass has no history.
+/* Restore initial state without changing format or mode. Clear all filter
+ * history on unity streams. Bypass has no history.
  * Returns AH_OK for a live handle or the corresponding pointer error. */
 uint32_t ah_reset(ah_stream *stream);
 

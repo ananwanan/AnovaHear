@@ -175,29 +175,6 @@ bool Session::measure_block(void* self, std::uint64_t ns) noexcept {
     return true;
 }
 
-void Session::Timing::add(std::uint64_t elapsed, std::uint64_t budget) noexcept {
-    ++count;
-    misses += elapsed >= budget;
-    worst = std::max(worst, elapsed);
-    const auto us = (std::min<std::uint64_t>(elapsed, 100'001'000) + 999) / 1000;
-    const auto index = us <= 1000 ? us : us <= 10000 ? 900 + (us + 9) / 10
-                                                      : 1800 + (us + 99) / 100;
-    ++bins[index];
-}
-
-std::uint64_t Session::Timing::percentile(unsigned p) const noexcept {
-    const auto rank = (count * p + 99) / 100;
-    std::uint64_t total = 0;
-    for (std::size_t i = 0; i < bins.size() - 1; ++i) {
-        total += bins[i];
-        if (total >= rank) {
-            const auto us = i <= 1000 ? i : i <= 1900 ? (i - 900) * 10 : (i - 1800) * 100;
-            return us * 1000;
-        }
-    }
-    return worst;
-}
-
 std::string Session::report() const {
     std::ostringstream out;
     out << (route_ == Route::usb ? "USB" : "Wireless silent probe")
@@ -206,7 +183,7 @@ std::string Session::report() const {
         << " frames=" << smallest_ << ".." << largest_
         << "\nin=" << captured_ << " out=" << rendered_ << " priming=" << primed_
         << " protected=" << bridge_.protected_frames() << " limited=" << bridge_.limited();
-    const auto timing = [&out](const Timing& t) {
+    const auto timing = [&out](const m2::Timing& t) {
         out << " n=" << t.count << " misses=" << t.misses
             << " ns p50/p95/p99<=" << t.percentile(50) << '/' << t.percentile(95)
             << '/' << t.percentile(99) << " max=" << t.worst;

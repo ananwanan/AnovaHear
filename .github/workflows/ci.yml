@@ -21,6 +21,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
+      - name: Install ALSA development files
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - name: Rust workspace, offline lab, C++17 integration and device-free output protection
         shell: pwsh
         run: |
@@ -53,9 +56,31 @@ jobs:
             throw 'M5 model reproduction failed'
           }
           cargo build --release --locked -p anovahear-ffi
-          cmake -S . -B build/m0 -G Ninja -DCMAKE_BUILD_TYPE=Release
+          & $python -B tests/m75_delay_test.py
+          $alsa = if ($IsLinux) { 'ON' } else { 'OFF' }
+          cmake -S . -B build/m0 -G Ninja -DCMAKE_BUILD_TYPE=Release "-DANOVAHEAR_ALSA=$alsa"
           cmake --build build/m0 --config Release
           ctest --test-dir build/m0 -C Release --output-on-failure --no-tests=error
+
+  linux-arm64:
+    name: ARM64 Linux DSP and ALSA fixtures
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build natively and run without audio hardware
+        run: |
+          test "$(uname -m)" = aarch64
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev ninja-build
+          rustc -Vv
+          cargo -V
+          g++ --version
+          cmake --version
+          cargo test --release --locked --workspace
+          cmake -S . -B build/m75 -G Ninja -DCMAKE_BUILD_TYPE=Release -DANOVAHEAR_ALSA=ON
+          cmake --build build/m75
+          file build/m75/anovahear-pi
+          ctest --test-dir build/m75 --verbose --no-tests=error
 
   arm:
     name: Cortex-M core compile
