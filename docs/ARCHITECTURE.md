@@ -2,7 +2,7 @@
 
 [Project plan](PROJECT_PLAN.md) · [M0 contract](M0.md) · [Measurement protocol](VALIDATION.md)
 
-This is the target design. M0 exercises the C boundary with synthetic data. The [M1 file adapter](M1.md) calls the same safe Rust core directly from a host process. WAV handling, hashing, plotting and the analysis window stay outside the core. Every later platform supplies its own I/O and runs the same test vectors.
+This is the target design. M0 exercises the C boundary with synthetic data. The [M1 file adapter](M1.md) calls the same safe Rust core directly from a host process. WAV handling, hashing, plotting and the analysis window stay outside the core. The [M2 Windows adapter](M2.md#data-path-and-limits) bridges WASAPI packets to that core through the C ABI. Its device-free simulator substitutes memory buffers for endpoint I/O.
 
 ## Signal and control paths
 
@@ -55,7 +55,7 @@ Measure any model used in the live signal path against the block deadline and pr
 
 | Platform | First integration to evaluate |
 | --- | --- |
-| Windows | WASAPI capture and render with a wired interface. Use a CLI for reproducibility before exploring a GPUI front end. |
+| Windows | [C++17 WASAPI CLI](M2.md) with a single wired clock domain and [external loopback measurement](M2-MEASURE.md). |
 | Android | Oboe or AAudio with route-specific timing and interruption tests. |
 | iOS | Audio Unit with explicit audio session, rate and route handling. |
 | [Raspberry Pi (M7.5)](M7.5.md) | C++17 adapter for ALSA capture and playback through one full-duplex USB interface. Rebuild the host C ABI for ARM Linux. |

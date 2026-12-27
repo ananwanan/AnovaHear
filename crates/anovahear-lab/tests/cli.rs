@@ -9,7 +9,7 @@ use tempfile::tempdir;
 const INPUT: &str = "canary input.wav";
 const OUTPUT: &str = "canary result";
 
-fn cli(dir: &Path, args: &[&str], success: bool) {
+fn cli(dir: &Path, args: &[&str], success: bool) -> Vec<u8> {
     let result = Command::new(env!("CARGO_BIN_EXE_anovahear-lab"))
         .current_dir(dir)
         .args(args)
@@ -25,6 +25,7 @@ fn cli(dir: &Path, args: &[&str], success: bool) {
         assert!(result.status.code().is_some());
         assert!(!result.stderr.is_empty());
     }
+    result.stdout
 }
 
 // Canonical PCM header built without the lab's own writer or reader.
@@ -268,4 +269,117 @@ fn invalid_parameters_and_collisions_preserve_existing_files() {
     cli(dir, &args, false);
     assert_eq!(fs::read_dir(&out).unwrap().count(), 1);
     assert!(fs::read(out.join("bypass.wav")).unwrap() == b"existing");
+}
+
+fn measurement(dir: &Path, args: &[&str]) -> Value {
+    serde_json::from_slice(&cli(dir, args, true)).unwrap()
+}
+
+#[test]
+fn generated_probe_recovers_known_lag_and_paired_level_difference() {
+    let temp = tempdir().unwrap();
+    let dir = temp.path();
+    cli(dir, &["synthetic", INPUT, "288", "4"], true);
+    cli(dir, &["synthetic", OUTPUT, "144", "2"], true);
+    let results = measurement(dir, &["delay", INPUT, "0"]);
+    assert_eq!(results["median_ms"], 6.0);
+    assert_eq!(results["worst_ms"], 6.0);
+    assert_eq!(results["excess_over_5_ms"], 1.0);
+    assert_eq!(results["excess_over_10_ms"], 0.0);
+    assert_eq!(results["range_frames"], 0);
+    assert_eq!(results["last_minus_first_frames"], 0);
+    let trials = results["trials"].as_array().unwrap();
+    assert_eq!(trials.len(), 5);
+    assert!(trials.iter().all(|t| t["raw_delay_frames"] == 288));
+
+    let levels = measurement(dir, &["placement", INPUT, OUTPUT]);
+    let gain = levels["median_speaker_minus_listener_db"].as_f64().unwrap();
+    assert!((gain - 20.0 * 2.0_f64.log10()).abs() < 1e-6);
+    assert_eq!(levels["trials"][0]["speaker"]["raw_delay_frames"], 144);
+    // Changing reference gain between placements invalidates the comparison.
+    let mut changed = fs::read(dir.join(OUTPUT)).unwrap();
+    for frame in changed[44..].as_chunks_mut::<4>().0 {
+        let x = i16::from_le_bytes([frame[0], frame[1]]);
+        frame[..2].copy_from_slice(&(x / 2).to_le_bytes());
+    }
+    fs::write(dir.join(OUTPUT), changed).unwrap();
+    cli(dir, &["placement", INPUT, OUTPUT], false);
+}
+
+// Construct a two-channel instrument record independently of the simulator.
+fn instrument(dir: &Path, offsets: [i32; 5], echo: bool) -> Vec<u8> {
+    let mono = fs::read(dir.join("probe.wav")).unwrap();
+    let mut samples = vec![0_i16; 60_000 * 2];
+    for (i, &pair) in mono[44..].as_chunks::<2>().0.iter().enumerate() {
+        let x = i16::from_le_bytes(pair);
+        if x != 0 {
+            // Include 400 frames of extra pre-roll in both channels.
+            let left = i + 400;
+            let right = (left as i32 + offsets[i / 12_000]) as usize;
+            samples[2 * left] = x;
+            samples[2 * right + 1] = -x / 2;
+            if echo {
+                samples[2 * (right + 800) + 1] = -x / 2;
+            }
+        }
+    }
+    wave(2, &samples)
+}
+
+#[test]
+fn split_calibration_and_inverted_drifting_return_preserve_raw_offsets() {
+    let temp = tempdir().unwrap();
+    let dir = temp.path();
+    cli(dir, &["probe", "probe.wav"], true);
+    let path = dir.join(INPUT);
+    fs::write(&path, instrument(dir, [-3; 5], false)).unwrap();
+    let split = measurement(dir, &["calibrate", INPUT]);
+    assert_eq!(split["calibration_frames"], -3);
+    fs::write(&path, instrument(dir, [477, 478, 479, 480, 481], false)).unwrap();
+    let results = measurement(dir, &["delay", INPUT, "-3"]);
+    assert_eq!(results["last_minus_first_frames"], 4);
+    assert_eq!(results["range_frames"], 4);
+    assert_eq!(results["trials"][0]["raw_delay_frames"], 477);
+    assert_eq!(results["trials"][0]["corrected_delay_frames"], 480);
+    assert_eq!(results["trials"][0]["return"]["correlation"], -1.0);
+    assert!((results["excess_over_10_ms"].as_f64().unwrap() - 4.0 / 48.0).abs() < 1e-9);
+    fs::write(&path, instrument(dir, [1, 1, 3, 1, 1], false)).unwrap();
+    cli(dir, &["calibrate", INPUT], false);
+}
+
+#[test]
+fn ambiguous_missing_clipped_or_invalid_measurements_publish_nothing() {
+    let temp = tempdir().unwrap();
+    let dir = temp.path();
+    for args in [
+        ["synthetic", INPUT, "7201", "1"],
+        ["synthetic", INPUT, "2", "0"],
+        ["synthetic", INPUT, "-1", "2"],
+    ] {
+        cli(dir, &args, false);
+        assert!(!dir.join(INPUT).exists());
+    }
+    cli(dir, &["probe", "probe.wav"], true);
+    let mono = fs::read(dir.join("probe.wav")).unwrap();
+    cli(dir, &["probe", "probe.wav"], false);
+    assert!(fs::read(dir.join("probe.wav")).unwrap() == mono);
+    let path = dir.join(INPUT);
+    let mut clipped = instrument(dir, [480; 5], false);
+    clipped[44..46].copy_from_slice(&i16::MAX.to_le_bytes());
+    let mut missing = instrument(dir, [480; 5], false);
+    for frame in missing[44..].as_chunks_mut::<4>().0 {
+        frame[2..].fill(0);
+    }
+    for bytes in [
+        mono,
+        instrument(dir, [480; 5], true),
+        clipped,
+        missing,
+        wave(2, &[0; 20]),
+    ] {
+        fs::write(&path, &bytes).unwrap();
+        assert!(cli(dir, &["delay", INPUT, "0"], false).is_empty());
+        assert!(fs::read(&path).unwrap() == bytes);
+    }
+    cli(dir, &["delay", INPUT, "49"], false);
 }
