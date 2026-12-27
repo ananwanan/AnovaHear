@@ -47,6 +47,7 @@ static NSString* kind(AVAudioSessionPortDescription* port) {
     double _period;
     NSInteger _inputs, _outputs;
     std::shared_ptr<ios_bench::Callback> _run;
+    NSNotificationCenter* _events;
     NSMutableArray* _observers;
 }
 
@@ -76,6 +77,7 @@ static NSString* kind(AVAudioSessionPortDescription* port) {
     _route.selectedSegmentIndex = 0;
     _isolated = [UISwitch new];
     _isolated.accessibilityLabel = @"Isolated load and independent protection verified";
+    [_isolated addTarget:self action:@selector(confirm) forControlEvents:UIControlEventValueChanged];
     UIStackView* controls = [[UIStackView alloc] initWithArrangedSubviews:@[
         heading, label(@"Generated source only. No listener. HFP always outputs silence."),
         _status, [self button:@"Request microphone permission" action:@selector(permission)],
@@ -84,6 +86,7 @@ static NSString* kind(AVAudioSessionPortDescription* port) {
         [self button:@"Start capture" action:@selector(start)],
         [self button:@"Mute and stop" action:@selector(mute)],
         [self button:@"Next synthetic caption" action:@selector(caption)], _caption,
+        label(@"Optional foreground keyboard • S requests status, M mutes."),
         [self button:@"Simulate remote status" action:@selector(remoteStatus)], _remote,
         [self button:@"Simulate remote mute" action:@selector(remoteMute)], _report
     ]];
@@ -199,19 +202,27 @@ static NSString* kind(AVAudioSessionPortDescription* port) {
     // A notification can arrive off-main. The captured owner survives
     // concurrent teardown and can only latch its own attempt off.
     const auto run = _run;
-    id token = [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil
+    id token = [_events addObserverForName:name object:nil queue:nil
         usingBlock:^(NSNotification*) { run->session.stop(reason); }];
     [_observers addObject:token];
 }
 
-- (void)start {
-    if (_run || _quarantined) return;
-    if (!_prepared || !_isolated.on || !permitted() ||
-        UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
-        [self stop:Stop::config];
-        _status.text = @"Prepare again and confirm bench protection. Muted.";
+- (void)observeRun:(NSNotificationCenter*)events {
+    _events = events;
+    _observers = [NSMutableArray array];
+    [self observe:AVAudioSessionRouteChangeNotification reason:Stop::route];
+    [self observe:AVAudioSessionInterruptionNotification reason:Stop::interruption];
+    [self observe:AVAudioSessionMediaServicesWereLostNotification reason:Stop::device];
+    [self observe:AVAudioSessionMediaServicesWereResetNotification reason:Stop::device];
+    [self observe:UIApplicationWillResignActiveNotification reason:Stop::background];
+}
+
+- (void)confirm {
+    if (!_isolated.on || !_prepared || _run || _quarantined) {
+        _isolated.on = NO;
         return;
     }
+    // Pin both endpoints to the operator's confirmation, before Start.
     [self inspect];
     AVAudioSession* audio = AVAudioSession.sharedInstance;
     _selectedOutput = [audio.currentRoute.outputs.firstObject.UID copy];
@@ -221,16 +232,20 @@ static NSString* kind(AVAudioSessionPortDescription* port) {
     if (![self matches] || !(_period > 0 && _period * 48000 <= 4048)) {
         [self stop:Stop::route];
         _status.text = @"Need matching duplex ports at 48 kHz and a supported period. Muted.";
+    }
+}
+
+- (void)start {
+    if (_run || _quarantined) return;
+    if (!_prepared || !_isolated.on || !permitted() || ![self matches] ||
+        UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
+        [self stop:Stop::config];
+        _status.text = @"Prepare again and confirm bench protection. Muted.";
         return;
     }
     const auto route = _route.selectedSegmentIndex == 0 ? m7::Route::usb : m7::Route::wireless;
     _run = std::make_shared<ios_bench::Callback>(route, unsigned(std::ceil(_period * 48000)) + 48);
-    _observers = [NSMutableArray array];
-    [self observe:AVAudioSessionRouteChangeNotification reason:Stop::route];
-    [self observe:AVAudioSessionInterruptionNotification reason:Stop::interruption];
-    [self observe:AVAudioSessionMediaServicesWereLostNotification reason:Stop::device];
-    [self observe:AVAudioSessionMediaServicesWereResetNotification reason:Stop::device];
-    [self observe:UIApplicationWillResignActiveNotification reason:Stop::background];
+    [self observeRun:NSNotificationCenter.defaultCenter];
     if (!ios_bench::configure(*_run) ||
         !_run->session.arm(permitted(), [self matches], _isolated.on, 48000, 1) ||
         AudioOutputUnitStart(_run->unit) != noErr || ![self matches] || !_run->session.active()) {
@@ -266,8 +281,9 @@ static NSString* kind(AVAudioSessionPortDescription* port) {
                 return;
             }
         }
-        for (id token in _observers) [NSNotificationCenter.defaultCenter removeObserver:token];
+        for (id token in _observers) [_events removeObserver:token];
         _observers = nil;
+        _events = nil;
         _report.text = [NSString stringWithUTF8String:_run->session.report().c_str()];
         _run.reset();
     }
@@ -286,7 +302,7 @@ static NSString* kind(AVAudioSessionPortDescription* port) {
     } else if (_prepared && now - _lastCheck >= 250'000'000) {
         _lastCheck = now;
         if (!permitted()) [self stop:Stop::permission];
-        else if (_run && ![self matches]) [self stop:Stop::route];
+        else if ((_run || _isolated.on) && ![self matches]) [self stop:Stop::route];
         else if (!_run) [self inspect];
     }
 }
@@ -303,25 +319,61 @@ static NSString* kind(AVAudioSessionPortDescription* port) {
 - (void)remoteMute { [self stop:Stop::remote]; }
 - (void)mute { [self stop:Stop::manual]; }
 
-#if TARGET_OS_SIMULATOR
+- (BOOL)canBecomeFirstResponder { return YES; }
+
+- (NSArray<UIKeyCommand*>*)keyCommands {
+    return @[
+        [UIKeyCommand keyCommandWithInput:@"s" modifierFlags:0 action:@selector(statusKey:)],
+        [UIKeyCommand keyCommandWithInput:@"m" modifierFlags:0 action:@selector(muteKey:)]
+    ];
+}
+
+- (void)statusKey:(UIKeyCommand*)key { [self remoteStatus]; }
+- (void)muteKey:(UIKeyCommand*)key { [self remoteMute]; }
+
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    [self becomeFirstResponder];
+#if TARGET_OS_SIMULATOR
     if (![NSProcessInfo.processInfo.arguments containsObject:@"--smoke"]) return;
     if (AVAudioApplication.sharedInstance.recordPermission != AVAudioApplicationRecordPermissionDenied)
         std::exit(1);
     [self prepare];
-    [self remoteStatus];
+    NSArray<UIKeyCommand*>* keys = self.keyCommands;
+    if (keys.count != 2 || ![keys[0].input isEqual:@"s"] || ![keys[1].input isEqual:@"m"])
+        std::exit(1);
+    [UIApplication.sharedApplication sendAction:keys[0].action to:self from:keys[0] forEvent:nil];
     [self caption];
     NSString* first = _caption.text;
     [self caption];
     if (_prepared || _run || ![_remote.text containsString:@"muted"] ||
         !first.length || [first isEqual:_caption.text]) std::exit(1);
-    [self remoteMute];
-    if (_caption.text.length || _run) std::exit(1);
+    _expires = 0;
+    [self watch];
+    if (_caption.text.length) std::exit(1);
+    [self caption];
+    _run = std::make_shared<ios_bench::Callback>(m7::Route::usb, 96);
+    [UIApplication.sharedApplication sendAction:keys[1].action to:self from:keys[1] forEvent:nil];
+    if (_caption.text.length || _run || ![_report.text containsString:@"stop=remote"])
+        std::exit(1);
+
+    // Isolate synthetic notifications from system observers. No permission
+    // override, arming, session activation, capture or audio unit here.
+    const auto checkEvent = [&](NSNotificationName event, Stop reason) {
+        self->_run = std::make_shared<ios_bench::Callback>(m7::Route::usb, 96);
+        [self observeRun:[NSNotificationCenter new]];
+        [self->_events postNotificationName:event object:nil];
+        if (self->_run->session.reason() != reason) std::exit(1);
+        [self watch];
+        if (self->_run || self->_events || !self->_report.text.length) std::exit(1);
+    };
+    checkEvent(AVAudioSessionRouteChangeNotification, Stop::route);
+    checkEvent(AVAudioSessionInterruptionNotification, Stop::interruption);
+    checkEvent(UIApplicationWillResignActiveNotification, Stop::background);
     std::puts("M7 iOS denied and companion smoke passed");
     std::exit(0);
-}
 #endif
+}
 
 @end
 

@@ -69,6 +69,30 @@ jobs:
           rustup target add thumbv7em-none-eabihf
           cargo build --locked -p anovahear-core --lib --release --target thumbv7em-none-eabihf
 
+  android:
+    name: Android bench APK and emulator
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test device selection and build the debug APK
+        run: |
+          rustup target add aarch64-linux-android
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
+          python3 -B mobile/android/build.py
+      - name: Check permission denial and companion UI on a fresh emulator
+        timeout-minutes: 12
+        run: |
+          rustup target add x86_64-linux-android
+          python3 -B mobile/android/build.py --emulator
+          image="system-images;android-35;google_apis;x86_64"
+          sdkmanager "emulator" "$image"
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          echo no | avdmanager create avd -n m7 -k "$image" -d pixel_6
+          "$ANDROID_HOME/emulator/emulator" @m7 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -port 5580 > "$RUNNER_TEMP/m7-emulator.log" 2>&1 &
+          trap 'adb -s emulator-5580 emu kill || true' EXIT
+          python3 -B tests/m7_android_smoke.py
+
   ios:
     name: iOS bench app and simulator
     runs-on: macos-latest

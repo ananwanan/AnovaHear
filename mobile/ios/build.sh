@@ -32,10 +32,11 @@ cmake -S mobile/ios -B "$build" -G Xcode -DCMAKE_SYSTEM_NAME=iOS \
     -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES="$arch" \
     -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 \
     -DANOVA_FFI="$base/cargo/$target/release/libanovahear_ffi.a"
-cmake --build "$build" --config Release -- -sdk "$sdk" CODE_SIGNING_ALLOWED=NO
+cmake --build "$build" --config Release -- -sdk "$sdk" CODE_SIGNING_ALLOWED=NO \
+    CONFIGURATION_BUILD_DIR="$build/Release-$sdk"
 app="$build/Release-$sdk/AnovaHear.app"
 plutil -lint "$app/Info.plist"
-xcrun lipo -verify_arch "$arch" "$app/AnovaHear"
+xcrun lipo "$app/AnovaHear" -verify_arch "$arch"
 if [[ $sdk == iphonesimulator ]]; then
     codesign --force --sign - "$app"
 fi
