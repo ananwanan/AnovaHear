@@ -96,6 +96,19 @@ Fixed on 2026-12-27 before evaluation. Use the 48 kHz mono and stereo reference 
 
 The peak limit retains the M2 sample ceiling. The accumulator catches prolonged limiting even with short gaps, while allowing isolated peaks to decay. Neither detects every feedback pattern, inter-sample peak or excessive downstream gain. Apply the [fault matrix](#fault-matrix) and predeclare independent instrument limits for each physical route. A missing calibration, load, external mute or physical observation leaves the corresponding acceptance blocked.
 
+## M7 mobile protocol
+
+Fixed on 2026-12-27 before evaluation. Can a phone sustain protected USB bypass through interruptions and route changes, and what changes on a wireless duplex route? Evaluate Android and iOS independently. Use generated samples and the [M6 digital protocol](#m6-digital-protocol). Keep optional controls and the most recent synthetic caption off the audio path. Test with both absent.
+
+| Check | Required result or decision rule |
+| --- | --- |
+| Selection | Explicit permission, isolated load confirmation and one verified duplex route before arm. Use mono float32 at 48 kHz and 48-frame DSP calls. Reject other formats, ambiguous endpoints and missing permissions while muted. No automatic retry or fallback to built-in speakers. |
+| Reference | After priming, require bit equality within the M6 ceiling with no drops or reordering. Vary callback sizes independently of DSP blocks. Test the same samples on a wireless probe with mandatory zero output, including after priming. Do not infer wireless audio delay from a silent sink. |
+| Transitions | Deny and revoke permission, interrupt, background, unplug, replace the route, stop locally and simulate a remote mute. Require terminal silence once detected, even with a pending packet. Require fresh selection, validation and deliberate arm. Check a different marker after recovery. A caption or control stall must never stall audio. |
+| Timing | Use monotonic time. Stop at or above 1 ms per DSP call or the requested render duration per callback, 100 ms without progress in either direction or 2 s still priming. Test the boundaries with an injected clock. Record distributions and the exact worst observation separately from the simultaneous two-channel delay test. Apply the [engineering targets](#engineering-targets) and [fault matrix](#fault-matrix) on each proposed bench audio route. |
+| Power | Measure the same device at idle, on USB and on each available wireless probe under matched screen, thermal, radio and charge conditions. Repeat in reverse order. Compare calibrated battery-side energy per unit time and peak current. Record uncertainty and any changed accessory supply separately. Do not infer runtime from a short run. |
+| Decision | Require physical timing, power, stability, transition and independent protection evidence for bench audio. Keep silent probes and caption or control trials companion only. Reject unsupported routes with reasons. Leave untested cases open, even if builds and memory tests pass. |
+
 ## Raspberry Pi bench tests
 
 Use the [M7.5 setup](M7.5.md#bench-setup) and the [engineering targets](#engineering-targets). Record the Pi model, OS and kernel, audio interface, mixer settings, negotiated formats, period and buffer sizes, and power source. Keep the output on an instrumented load throughout.
