@@ -3,3 +3,6 @@ name = "anovahear-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+
+[dependencies]
+libm = { version = "0.2.16", default-features = false }

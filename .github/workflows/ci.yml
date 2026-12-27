@@ -39,7 +39,7 @@ jobs:
           cargo fmt --all -- --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked
-          cargo test --release --locked -p anovahear-lab
+          cargo test --release --locked -p anovahear-core -p anovahear-lab
           cargo build --release --locked -p anovahear-ffi
           cmake -S . -B build/m0 -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build/m0 --config Release
