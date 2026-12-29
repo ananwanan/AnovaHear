@@ -15,6 +15,7 @@ This register owns milestone status. Dates depend on evidence from the preceding
 | [M6](#m6-output-protection) | Output protection | Blocked |
 | [M7](#m7-mobile-experiments) | Mobile experiments | Blocked |
 | [M7.5](#m75-standalone-raspberry-pi-prototype) | Standalone Raspberry Pi prototype | Blocked |
+| [M7.6](#m76-android-application) | Android application | Blocked |
 | [M8](#m8-embedded-port) | Embedded port | Planned |
 | [M9](#m9-microphones-and-power) | Microphones and power | Planned |
 | [M10](#m10-portable-prototype) | Portable prototype | Planned |
@@ -94,6 +95,14 @@ Run the shared Rust core on a [Raspberry Pi with wired audio](M7.5.md). Use a C+
 **Exit when** a physical Pi reproduces the host fixtures, the wired route meets the [stability target](VALIDATION.md#engineering-targets) and the applicable M6 fault checks pass in both bypass and processed modes. Publish the [Pi measurements](VALIDATION.md#raspberry-pi-bench-tests), any gap to the delay target and the workload to retest at M8.
 
 **2026-12-28.** The [ALSA prototype](M7.5.md) at `0fcfb27` passed [native ARM64 Linux](https://github.com/ananwanan/AnovaHear/actions/runs/52151526253/job/161263334396) and host checks for protected bypass and fixed unity reconstruction. The [validation record](M7.5-REPORT.md) separates simulations from the [physical checks](M7.5-REPORT.md#physical-acceptance). No Pi and protected USB bench were confirmed. First repeat the digital fixtures on a Pi and verify independent protection on an isolated load with the Pi disconnected. Standalone operation, wired timing, stability, resource use and fault recovery in both modes remain unverified.
+
+## M7.6 Android application
+
+Build a separately installable Chinese Android app with input analysis, generated DSP comparisons, local Mandarin captions, guarded bench controls, diagnostics and an optional external status and stop link. Retain the M7 Java regression app.
+
+**Exit when** the [Android protocol](VALIDATION.md#m76-android-protocol) passes on the host, emulator and a selected physical phone. Record the actual permission, route, interruption, timing, power, stability and protection observations. Report accessory compatibility separately.
+
+**2026-12-29.** The [app](M7.6.md) passed host checks and API 35 x86-64 emulator tests, including packaged Rust comparisons and a generated Mandarin recognition check. The [validation record](M7.6-REPORT.md) distinguishes simulated input from phone and USB measurements. No physical phone or isolated bench was available. First repeat input-only capture and captions on a named Android phone with generated signals. Verify independent protection with the phone disconnected before testing a render path.
 
 ## M8 Embedded port
 

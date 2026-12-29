@@ -24,14 +24,6 @@ import android.widget.TextView;
 import static android.Manifest.permission.RECORD_AUDIO;
 
 public final class Bench extends Activity {
-    static { System.loadLibrary("bench"); }
-
-    // All JNI calls are serialized by the main looper. No Activity or Java
-    // reference is retained on the native side.
-    private static native boolean start(int input, int output, boolean wireless,
-                                        boolean permission, boolean isolated);
-    private static native boolean poll();
-    private static native String stop(int reason);
     private static final int MANUAL = 0, REMOTE = 1, PERMISSION = 2, INTERRUPTION = 3,
             ROUTE = 4, BACKGROUND = 5, DEVICE = 6;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -47,7 +39,7 @@ public final class Bench extends Activity {
         @Override public void run() {
             if (!running) return;
             if (!permitted() || audio.isMicrophoneMute()) halt(PERMISSION);
-            else if (!poll()) halt(DEVICE);
+            else if (!BenchAudio.poll()) halt(DEVICE);
             else main.postDelayed(this, 25);
         }
     };
@@ -87,7 +79,7 @@ public final class Bench extends Activity {
         if (running) {
             running = false;
             main.removeCallbacks(watchdog);
-            result.setText(stop(reason));
+            result.setText(BenchAudio.stop(reason));
             audio.abandonAudioFocusRequest(focus);
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             status.setText("Muted");
@@ -127,7 +119,7 @@ public final class Bench extends Activity {
         }
         boolean wireless = selected != routes.usb;
         running = true; // halt also releases partially opened endpoints and focus
-        if (!start(selected.input, selected.output, wireless, permitted(), confirmed)) {
+        if (!BenchAudio.start(selected.input, selected.output, wireless, permitted(), confirmed)) {
             halt(DEVICE);
             return;
         }
@@ -161,7 +153,7 @@ public final class Bench extends Activity {
     }
 
     private void remoteStatus() {
-        if (running && !poll()) halt(DEVICE);
+        if (running && !BenchAudio.poll()) halt(DEVICE);
         status.setText(Panel.remoteStatus(running));
     }
 

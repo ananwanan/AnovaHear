@@ -132,6 +132,17 @@ Fixed on 2026-12-28 before measurements. Compare immediate bypass with the [M3 u
 
 Keep native Pi measurements separate from host tests, cross-compilation and MCU results. A missing board or measurement setup leaves the corresponding physical checks unverified.
 
+## M7.6 Android protocol
+
+Apply the existing [M7 protocol](#m7-mobile-protocol) to the output bench without changing its limits. For input-only monitoring and captions use selected mono float input at 48 kHz. Reject an invalid or replaced selection. Allow 2 s for the first input callback, then require progress within 100 ms. Reject non-finite samples, out-of-range input, missed callback periods and queue overflow. Exercise full and empty queues, rollover, stale display rejection and stop on background. Test captions with the microphone denied first.
+
+| Check | Decision rule |
+| --- | --- |
+| Display | Use the M1 1,024-point periodic Hann convention. Expect 1500 Hz at bin 32 for a 0.5 FS sine, peak −6.0206 dBFS and RMS −9.0309 dBFS within 0.001 dB. Silence reads at the −96 dBFS display floor. |
+| Generated lab | Compare each of three [fixtures](M7.6.md#offline-lab) with every mode. Require bypass bit equality, the M3 unity error bounds after 32 frames, finite repeatable results and clean invalid-selection rejection. Compare the frequency compressor with the documented 512-frame alignment. |
+| Local captions | The model must load without network or microphone access. Silence must produce no final text. Test the optional synthesized phrase separately. Bound text to 160 characters, keep only the latest phrase and clear after five seconds or on stop. Record omissions and recognition failures without transcripts. |
+| Physical phone | Measure startup, input cadence, skips, callback budget, memory, CPU, thermal state, power and stability per task. Measure caption onset with permitted generated speech. Measure wired end-to-end delay, protection, disconnect and recovery separately on the isolated USB bench. A successful install or inference cannot qualify a route. |
+
 ## Fault matrix
 
 Exercise applicable cases on an isolated bench before connecting any listener. Revisit them after changes to the codec, route, transducer, firmware or output policy.

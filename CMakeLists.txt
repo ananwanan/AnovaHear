@@ -70,6 +70,10 @@ add_executable(m7_test tests/cpp/m7.cpp)
 target_link_libraries(m7_test PRIVATE m7_mobile)
 add_test(NAME m7_mobile COMMAND m7_test)
 
+add_executable(m76_input_test tests/cpp/m76_input.cpp)
+target_include_directories(m76_input_test PRIVATE mobile/android-app/src/main/cpp)
+add_test(NAME m76_input COMMAND m76_input_test)
+
 add_library(m75_duplex STATIC src/m75/duplex.cpp)
 target_include_directories(m75_duplex PUBLIC src/m75)
 target_link_libraries(m75_duplex PUBLIC m2_stream)

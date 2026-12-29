@@ -73,6 +73,12 @@ Both apps give one render callback exclusive access to a [mobile session](../src
 
 The control thread prepares ports and state. A stop from the callback, an interruption or an operator latches the first reason atomically. Stop both endpoints before reading the [timing summary](M7.md#read-a-run) and reclaiming storage. Recovery creates a fresh session. Neither keyboard commands nor the synthetic caption view enqueue audio or require changes to the Rust core. A missed OS notification, an already submitted packet and downstream mixing remain physical risks.
 
+## Android application
+
+The [M7.6 app](M7.6.md) uses a separate application ID. Its control thread admits one microphone owner at a time. A bench run uses the [same JNI entry points](../mobile/android/shared/BenchAudio.java) and M7 session as the Java regression app. A [monitor](../mobile/android-app/src/main/cpp/monitor.cpp) opens only input and bridges no samples to playback. Optional caption inference cannot attach to the bench. The [offline comparison](../crates/anovahear-ffi/src/mobile_lab.rs) accepts two integer selections and generates its own input.
+
+The input callback publishes a single [display window](../mobile/android-app/src/main/cpp/window.hpp). The main thread copies a fresh window for worker analysis. A separate fixed FIFO is allocated at startup only for captions. On overload the caption session terminates. No sample, transcript, UI reference or JVM object is retained by a callback after the stream is closed. A failed close quarantines the callback context for process lifetime.
+
 ## Linux audio adapter
 
 The [ALSA backend](../src/m75/alsa.cpp) checks a single USB card and opens direct, nonblocking [PCM](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm.html) handles. The [local CLI](../src/m75/main.cpp) reports both negotiated formats before arm. The [duplex loop](../src/m75/duplex.cpp) owns the handles through a borrowed device, with one serialized read and at most one write per service. Only an idle pass can wait, outside processing. Instrumentation uses the [same fixed histograms](../src/m2/timing.hpp) as mobile.
