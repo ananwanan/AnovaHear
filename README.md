@@ -10,6 +10,8 @@ The [Android and iOS experiments](docs/M7.md) run the same protected bypass on a
 
 The [Raspberry Pi CLI](docs/M7.5.md) runs locally on Linux with one full-duplex USB audio interface. Compare protected bypass with fixed 3 kHz unity reconstruction on generated signals. Start with the [device-free fixtures](docs/M7.5.md#build-and-test-without-hardware). The [validation record](docs/M7.5-REPORT.md) identifies the outstanding board and instrument tests.
 
+The [Android app](docs/M7.6.md) provides a Chinese interface for input monitoring, offline Rust comparisons, local Mandarin captions and device diagnostics. Open the lab without microphone access. Monitoring and captioning never play audio. Only the separately confirmed USB bench can render a protected signal.
+
 ## Quick start
 
 From a clean checkout with stable Rust and a host linker, generate a test tone and inspect the first 1,024 frames. Run these commands from the repository root with the default Cargo target directory.
@@ -58,6 +60,7 @@ Future audio and hardware adapters will use the same portable Rust core. The [si
 | Check final limits, hard mute, watchdog and recovery | [M6 protection](docs/M6.md), [load measurements](docs/M6-MEASURE.md) and [fault results](docs/M6-REPORT.md) |
 | Build the mobile apps and compare USB with wireless probes | [M7 experiments](docs/M7.md), [power comparison](docs/M7-POWER.md) and [validation record](docs/M7-REPORT.md) |
 | Run the standalone ALSA adapter and compare both modes | [M7.5 build](docs/M7.5.md), [measurements](docs/M7.5-MEASURE.md) and [validation record](docs/M7.5-REPORT.md) |
+| Install the Android app and verify the offline model | [M7.6 app](docs/M7.6.md) and [validation record](docs/M7.6-REPORT.md) |
 | Trace a block from capture to output | [Architecture](docs/ARCHITECTURE.md) |
 | Design a comparison or review a safety claim | [Validation and safety](docs/VALIDATION.md) |
 | Work with an AI coding assistant | [Agent instructions](AGENTS.md) and [skills](SKILLS.md) |

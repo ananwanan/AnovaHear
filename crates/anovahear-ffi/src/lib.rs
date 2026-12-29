@@ -1,6 +1,8 @@
 //! Host C ABI for bypass, unity reconstruction and final output protection.
 //! All exports use non-unwinding C linkage. A panic would abort the process.
 
+#[cfg(feature = "mobile-lab")]
+mod mobile_lab;
 mod protection;
 
 use anovahear_core::{Channel, Error, MAX_SAMPLES, Multiband, Stream};

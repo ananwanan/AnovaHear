@@ -171,7 +171,7 @@ bool quarantined = false;
 
 } // namespace
 
-extern "C" JNIEXPORT jboolean JNICALL Java_org_anovahear_bench_Bench_start(
+extern "C" JNIEXPORT jboolean JNICALL Java_org_anovahear_bench_BenchAudio_start(
     JNIEnv*, jclass, jint in, jint out, jboolean wireless, jboolean granted, jboolean isolated) noexcept {
     if (owner || quarantined || in <= 0 || out <= 0 || in == out || !granted || !isolated)
         return JNI_FALSE;
@@ -194,11 +194,11 @@ extern "C" JNIEXPORT jboolean JNICALL Java_org_anovahear_bench_Bench_start(
     return run.session.active();
 }
 
-extern "C" JNIEXPORT jboolean JNICALL Java_org_anovahear_bench_Bench_poll(JNIEnv*, jclass) noexcept {
+extern "C" JNIEXPORT jboolean JNICALL Java_org_anovahear_bench_BenchAudio_poll(JNIEnv*, jclass) noexcept {
     return owner && owner->session.poll() && owner->verify();
 }
 
-extern "C" JNIEXPORT jstring JNICALL Java_org_anovahear_bench_Bench_stop(
+extern "C" JNIEXPORT jstring JNICALL Java_org_anovahear_bench_BenchAudio_stop(
     JNIEnv* env, jclass, jint reason) noexcept {
     constexpr Stop reasons[] = {Stop::manual, Stop::remote, Stop::permission,
                                 Stop::interruption, Stop::route, Stop::background, Stop::device};
