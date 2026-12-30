@@ -1,8 +1,9 @@
-name: AnovaHear CI
+name: AnovaHear Android Debug Package
 
 on:
   push:
-  pull_request:
+    branches:
+      - build/android-debug-20261230
   workflow_dispatch:
 
 permissions:
@@ -12,91 +13,8 @@ env:
   RUSTUP_TOOLCHAIN: stable
 
 jobs:
-  host:
-    name: Host (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v6
-      - name: Install ALSA development files
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
-      - name: Rust workspace, offline lab, C++17 integration and device-free output protection
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          if ($IsWindows) {
-            . ./scripts/Enter-Msvc.ps1
-          } else {
-            g++ --version
-          }
-          rustc -Vv
-          cargo -V
-          cmake --version
-          ninja --version
-          rustup component add rustfmt clippy
-          cargo fmt --all -- --check
-          cargo clippy --workspace --all-features --all-targets --locked -- -D warnings
-          cargo test --workspace --all-features --locked
-          cargo test --release --locked --workspace --all-features
-          $python = if ($IsWindows) { 'python' } else { 'python3' }
-          & $python -B tests/m6_measure_test.py
-          & $python -B tests/m7_power_test.py
-          & $python -B tests/m76_control_test.py
-          # Rebuild the optional model locally. A successful fallback alone
-          # would not prove that the trained artifact can actually be used.
-          & $python scripts/m5_train.py target/m5.ahm
-          cargo run --quiet --release --locked -p anovahear-lab -- tone target/m5-tone.wav
-          cargo run --quiet --release --locked -p anovahear-lab -- run target/m5-tone.wav target/m5-model --source generated --mode model --model-file target/m5.ahm
-          $mode = (Get-Content -Raw target/m5-model/manifest.json | ConvertFrom-Json).processing
-          if ($mode.effective_mode -ne 'model' -or $mode.model_sha256 -ne 'a85a9fdc8f56a9c3fed2ceee90cfa78cdbab9761f80a7273bd1ffe75a8944753') {
-            throw 'M5 model reproduction failed'
-          }
-          cargo build --release --locked -p anovahear-ffi
-          & $python -B tests/m75_delay_test.py
-          $alsa = if ($IsLinux) { 'ON' } else { 'OFF' }
-          cmake -S . -B build/m0 -G Ninja -DCMAKE_BUILD_TYPE=Release "-DANOVAHEAR_ALSA=$alsa"
-          cmake --build build/m0 --config Release
-          ctest --test-dir build/m0 -C Release --output-on-failure --no-tests=error
-
-  linux-arm64:
-    name: ARM64 Linux DSP and ALSA fixtures
-    runs-on: ubuntu-24.04-arm
-    steps:
-      - uses: actions/checkout@v6
-      - name: Build natively and run without audio hardware
-        run: |
-          test "$(uname -m)" = aarch64
-          sudo apt-get update
-          sudo apt-get install -y libasound2-dev ninja-build
-          rustc -Vv
-          cargo -V
-          g++ --version
-          cmake --version
-          cargo test --release --locked --workspace
-          cmake -S . -B build/m75 -G Ninja -DCMAKE_BUILD_TYPE=Release -DANOVAHEAR_ALSA=ON
-          cmake --build build/m75
-          file build/m75/anovahear-pi
-          ctest --test-dir build/m75 --verbose --no-tests=error
-
-  arm:
-    name: Cortex-M core compile
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - name: Compile the portable library only
-        run: |
-          rustc -Vv
-          cargo -V
-          rustup target add thumbv7em-none-eabihf
-          cargo build --locked -p anovahear-core --lib --release --target thumbv7em-none-eabihf
-
   android:
-    name: Android bench APK and emulator
+    name: Build and verify Android Debug APK
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -104,66 +22,26 @@ jobs:
         run: |
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-      - name: Test device selection and build the debug APK
+      - name: Install Android build prerequisites
         run: |
-          rustup target add aarch64-linux-android
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
-          python3 -B mobile/android/build.py
+          rustup target add aarch64-linux-android x86_64-linux-android
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
       - name: Build and test the Android app with offline Mandarin
         working-directory: mobile/android-app
         run: |
-          rustup target add x86_64-linux-android
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
-          bash gradlew assembleDebug assembleDebugAndroidTest testDebugUnitTest lintDebug
+          bash gradlew assembleDebug testDebugUnitTest lintDebug
           apk=build/outputs/apk/debug/AnovaHear-debug.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
-      - name: Check permission denial and companion UI on a fresh emulator
-        timeout-minutes: 12
-        run: |
-          rustup target add x86_64-linux-android
-          python3 -B mobile/android/build.py --emulator
-          image="system-images;android-35;google_apis;x86_64"
-          sdkmanager "emulator" "$image"
-          sudo chgrp "$(id -gn)" /dev/kvm
-          sudo chmod g+rw /dev/kvm
-          # The SDK manager and emulator can use different default AVD roots.
-          export ANDROID_USER_HOME="$RUNNER_TEMP/m7-android"
-          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -n m7 -k "$image" -d pixel_6 -p "$ANDROID_AVD_HOME/m7.avd"
-          test -s "$ANDROID_AVD_HOME/m7.avd/config.ini"
-          if [ ! -s "$ANDROID_AVD_HOME/m7.ini" ]; then
-            printf 'avd.ini.encoding=UTF-8\npath=%s/m7.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/m7.ini"
-          fi
-          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x m7
-          adb start-server
-          "$ANDROID_HOME/emulator/emulator" -avd m7 -no-window -no-audio -no-snapshot \
-            -no-boot-anim -gpu software -no-metrics -port 5554 -partition-size 2048 \
-            > "$RUNNER_TEMP/m7-emulator.log" 2>&1 &
-          emulator_pid=$!
-          trap 'adb -s emulator-5554 emu kill || true' EXIT
-          for attempt in {1..90}; do
-            if ! kill -0 "$emulator_pid" 2>/dev/null; then
-              tail -60 "$RUNNER_TEMP/m7-emulator.log"
-              exit 1
-            fi
-            if adb -s emulator-5554 get-state 2>/dev/null | grep -qx device; then
-              break
-            fi
-            sleep 2
-          done
-          python3 -B tests/m7_android_smoke.py
-          python3 -B tests/m76_android_smoke.py
-
-  ios:
-    name: iOS bench app and simulator
-    runs-on: macos-26-intel
-    steps:
-      - uses: actions/checkout@v6
-      - name: Build the unsigned device app and simulator app
-        run: |
-          bash mobile/ios/build.sh
-          bash mobile/ios/build.sh iphonesimulator
-      - name: Check permission denial and companion UI on a simulator
-        run: bash mobile/ios/smoke.sh
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk"
+          cd "$(dirname "$apk")"
+          sha256sum AnovaHear-debug.apk > AnovaHear-debug.apk.sha256
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AnovaHear-0.7.6-debug
+          path: |
+            mobile/android-app/build/outputs/apk/debug/AnovaHear-debug.apk
+            mobile/android-app/build/outputs/apk/debug/AnovaHear-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 7
