@@ -56,7 +56,7 @@ def build(emulator):
         run("java", "-cp", tools / "lib/d8.jar", "com.android.tools.r8.D8",
             "--lib", jar, "--min-api", "34", "--output", tmp, *classes.rglob("*.class"))
 
-        lib = tmp / "libbench.so"
+        lib = tmp / "libanovahear_dsp.so"
         build_native(sdk, out, abi, lib)
 
         base = tmp / "unsigned.apk"
@@ -64,7 +64,7 @@ def build(emulator):
             "-I", jar, "-o", base)
         with zipfile.ZipFile(base, "a", zipfile.ZIP_DEFLATED) as apk:
             apk.write(tmp / "classes.dex", "classes.dex")
-            apk.write(lib, f"lib/{abi}/libbench.so")
+            apk.write(lib, f"lib/{abi}/{lib.name}")
         aligned = tmp / "aligned.apk"
         run(tools / "zipalign", "4", base, aligned)
         # Local debug identity only. Never use a release key or distribute this APK.

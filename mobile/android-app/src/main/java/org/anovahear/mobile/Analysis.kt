@@ -3,7 +3,7 @@ package org.anovahear.mobile
 import kotlin.math.*
 
 internal object Native {
-    init { System.loadLibrary("bench") }
+    init { System.loadLibrary("anovahear_dsp") }
 
     external fun compare(scene: Int, mode: Int): FloatArray?
     external fun openInput(id: Int, permission: Boolean, captions: Boolean): Boolean

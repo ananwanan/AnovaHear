@@ -4,7 +4,7 @@ package org.anovahear.bench;
 public final class BenchAudio {
     private BenchAudio() {}
 
-    static { System.loadLibrary("bench"); }
+    static { System.loadLibrary("anovahear_dsp"); }
 
     // All JNI calls are serialized by the main looper. No Activity or Java
     // reference is retained on the native side.
