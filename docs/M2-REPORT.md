@@ -1,5 +1,7 @@
 # M2 validation record
 
+For the later device-free preparation and still-open physical criteria, see the [2027-01-01 M6/M2 preparation record](M2-M6-PREP-REPORT.md). The measurements below retain their original scope and date.
+
 **2026-12-27** · [Implementation `ad68cf5`](https://github.com/ananwanan/AnovaHear/commit/ad68cf5fe5dc7bbbc219754220b5b14967bbc7a22d74fd7be01ac248d553810d) · [Actions run 52111682372](https://github.com/ananwanan/AnovaHear/actions/runs/52111682372) · [Milestone register](MILESTONES.md#m2-windows-streaming)
 
 Windows builds the event-driven WASAPI application. The host checks exercised its stream logic through memory endpoints, the real Rust ABI and generated signals. Only the device inventory query ran against Windows audio services. **No isolated bench was confirmed. No microphone capture or physical playback ran.** The [wired exit criteria](#physical-acceptance) remain open.

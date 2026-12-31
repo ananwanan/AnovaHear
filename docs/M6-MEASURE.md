@@ -6,6 +6,8 @@ Use an independent recorder across the [isolated resistive load](M6.md#independe
 
 ## Verify the analyzer
 
+The [M6/M2 preparation runbook](M2-M6-BENCH.md) combines the checks below with the Windows build, synthetic delay analysis, anonymous endpoint inventory and an unfilled physical test record.
+
 From the repository root with Python 3.10+ and its standard library, run the [generated checks](../tests/m6_measure_test.py).
 
 ```sh

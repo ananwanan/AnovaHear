@@ -48,6 +48,8 @@ Connect capture and render through WASAPI on an isolated bench. Record callback 
 
 **2026-12-27.** The [Windows CLI](M2.md), memory simulations and [instrument analyzer](M2-MEASURE.md) passed the applicable [software checks](M2-REPORT.md#acceptance-evidence) at `ad68cf5`. The [Windows, Ubuntu and Cortex-M jobs](https://github.com/ananwanan/AnovaHear/actions/runs/52111682372) passed. No isolated wired bench was confirmed. Start with a protected load and a simultaneous two-channel reference measurement. The [wired trace, 30-minute run, disconnect mute, recovery, physical delay and placement comparison](M2-REPORT.md#physical-acceptance) remain unverified.
 
+**2027-01-01.** The [bench preparation record](M2-M6-PREP-REPORT.md) adds device-free Windows checks, generated measurement fixtures, anonymous endpoint inventory and a [staged physical runbook](M2-M6-BENCH.md). M2 remains **Blocked**: no actual wired delay, sustained device run, physical mute/recovery or placement result was collected. First qualify independent protection with the host disconnected, then perform the short wired baseline.
+
 ## M3 Filter bank and compression
 
 Add a configurable filter bank, per-channel WDRC and a unity reference. Keep configurations synthetic. Freeze numerical tolerances before evaluating a candidate.
@@ -79,6 +81,8 @@ Integrate digital fault handling, output limits, hard mute, watchdog recovery an
 **Exit when** all listed faults have recorded results on the applicable reference path, including bypass. Document calibrated output measurements, equipment and unresolved hazards. Carry forward every route-specific check when hardware changes. This milestone grants no clearance for listening tests.
 
 **2026-12-27.** The [final render guard](M6.md) and [device-free fault checks](M6-REPORT.md#acceptance-evidence) passed at `ce4c874`, including bypass, overload, latched mute and watchdog recovery. The [Windows, Ubuntu and Cortex-M jobs](https://github.com/ananwanan/AnovaHear/actions/runs/52129560541) passed. No isolated calibrated route was confirmed. Verify the independent limit and hard mute on an instrumented load with the host disconnected first. [Calibrated output, physical fault response, power loss, brownout and restart](M6-REPORT.md#physical-acceptance) remain unverified. Repeat the [route checks](M6.md#route-changes) after hardware or policy changes.
+
+**2027-01-01.** The [M6/M2 preparation](M2-M6-PREP-REPORT.md) reproduces host protection checks and supplies a local test-record template with unset physical limits. M6 remains **Blocked**: the independent limit, hard mute, calibrated output, hardware watchdog, power loss and brownout criteria still need [instrumented evidence](M2-M6-BENCH.md#gate-1-qualify-protection-with-the-host-disconnected).
 
 ## M7 Mobile experiments
 

@@ -1,5 +1,7 @@
 # M6 validation record
 
+For the later device-free preparation and still-open physical criteria, see the [2027-01-01 M6/M2 preparation record](M2-M6-PREP-REPORT.md). The measurements below retain their original scope and date.
+
 **2026-12-27** · [Implementation ce4c874](https://github.com/ananwanan/AnovaHear/commit/ce4c8746842c1730624039ee57526ce8565c655e10e148057065a20538e2d913) · [Actions run 52129560541](https://github.com/ananwanan/AnovaHear/actions/runs/52129560541) · [Milestone register](MILESTONES.md#m6-output-protection)
 
 **Decision.** Keep protection mandatory on the Windows render path. The host fault injections passed. No isolated calibrated bench or independent interlock was confirmed. No capture device, playback device, board or physical load ran. Electrical limits, hardware mute and power recovery remain unverified. Do not connect listeners.

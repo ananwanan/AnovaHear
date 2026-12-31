@@ -58,6 +58,7 @@ Future audio and hardware adapters will use the same portable Rust core. The [si
 | Compare frequency lowering, collisions and lower bands | [M4 experiments](docs/M4.md), [synthetic Mandarin fixtures](docs/M4-FIXTURES.md) and [validation record](docs/M4-REPORT.md) |
 | Separate microphone placement from noise suppression and test model removal | [M5 experiments](docs/M5.md) and [validation record](docs/M5-REPORT.md) |
 | Check final limits, hard mute, watchdog and recovery | [M6 protection](docs/M6.md), [load measurements](docs/M6-MEASURE.md) and [fault results](docs/M6-REPORT.md) |
+| Prepare the Windows protection and wired bench | [M6/M2 preparation and equipment checklist](docs/M2-M6-BENCH.md) |
 | Build the mobile apps and compare USB with wireless probes | [M7 experiments](docs/M7.md), [power comparison](docs/M7-POWER.md) and [validation record](docs/M7-REPORT.md) |
 | Run the standalone ALSA adapter and compare both modes | [M7.5 build](docs/M7.5.md), [measurements](docs/M7.5-MEASURE.md) and [validation record](docs/M7.5-REPORT.md) |
 | Install the Android app and verify the offline model | [M7.6 app](docs/M7.6.md) and [validation record](docs/M7.6-REPORT.md) |

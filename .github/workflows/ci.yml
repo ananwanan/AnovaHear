@@ -45,6 +45,7 @@ jobs:
           cargo test --release --locked --workspace --all-features
           $python = if ($IsWindows) { 'python' } else { 'python3' }
           & $python -B tests/m6_measure_test.py
+          & $python -B tests/m2_trace_check_test.py
           & $python -B tests/m7_power_test.py
           & $python -B tests/m76_control_test.py
           # Rebuild the optional model locally. A successful fallback alone
